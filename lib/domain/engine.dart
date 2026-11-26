@@ -2,6 +2,7 @@ import 'dart:math';
 
 import '../core/game_rules.dart';
 import 'exercise_catalog.dart';
+import 'extras.dart';
 import 'models.dart';
 import 'programs.dart';
 import 'quest_generator.dart';
@@ -161,14 +162,14 @@ class Engine {
         }
         return;
       case QuestKind.emergency:
-        _takeHit(s, GameRules.missedEmergencyXpPenalty, curse: false,
+        _takeHit(s, Perks.penaltyXp(s.player!, GameRules.missedEmergencyXpPenalty), curse: false,
             title: 'Emergency quest failed', at: at);
         return;
       case QuestKind.daily:
       case QuestKind.comeback:
         if (q.isRecovery) return;
         if (dayGap(p.createdKey, q.dateKey) < GameRules.penaltyGraceDays) return;
-        _takeHit(s, GameRules.missedQuestXpPenalty, curse: true,
+        _takeHit(s, Perks.penaltyXp(s.player!, GameRules.missedQuestXpPenalty), curse: true,
             title: 'Quest missed', at: at);
         return;
     }
@@ -321,6 +322,14 @@ class Engine {
     'The Pale Archer',
     'Crimson Behemoth',
     'Frost Revenant',
+    'The Bone Cartographer',
+    'Ember Matriarch',
+    'Tidecaller Maw',
+    'Obsidian Judge',
+    'The Hollow Choir',
+    'Gale-Scarred Roc',
+    'Mirror Wraith',
+    'Ironbark Elder',
   ];
 
   static String weekKeyFor(String today) {
@@ -482,6 +491,76 @@ class Engine {
   }
 
   // -------------------------------------------------------------------------
+  // Equipment changes
+  // -------------------------------------------------------------------------
+
+  /// The gear a quest's exercises need.
+  static Set<Equipment> equipmentUsedBy(Quest q) => {
+        for (final t in q.tasks) ...ExerciseCatalog.byId(t.exerciseId).equipment,
+      };
+
+  /// Which exercises in a quest need gear the player does not have.
+  static List<Exercise> unusableExercises(Player p, Quest q) => [
+        for (final t in q.tasks)
+          if (!ExerciseCatalog.byId(t.exerciseId).equipment.every(p.equipment.contains))
+            ExerciseCatalog.byId(t.exerciseId),
+      ];
+
+  /// Swaps untouched tasks that need gear the player no longer has for the
+  /// closest exercise they can do. Returns how many were swapped.
+  static int adaptQuestToEquipment(AppState s, Quest quest) {
+    final p = s.player;
+    if (p == null || quest.status != QuestStatus.pending) return 0;
+    var swapped = 0;
+    for (var i = 0; i < quest.tasks.length; i++) {
+      final task = quest.tasks[i];
+      if (task.setsDone > 0) continue;
+      final exercise = ExerciseCatalog.byId(task.exerciseId);
+      if (exercise.equipment.every(p.equipment.contains)) continue;
+      final options = QuestGenerator.alternatives(
+        p,
+        exercise,
+        exclude: {for (final t in quest.tasks) t.exerciseId},
+      );
+      if (options.isEmpty) continue;
+      final replacement = QuestGenerator.taskFor(
+        p,
+        options.first,
+        sets: task.sets,
+        easy: quest.isRecovery,
+      );
+      replacement.swappedFrom = task.swappedFrom ?? task.exerciseId;
+      quest.tasks[i] = replacement;
+      swapped++;
+    }
+    return swapped;
+  }
+
+  /// Saves the player's equipment and brings today's quests in line with it.
+  /// Buying gear rebuilds an untouched daily quest so it can use the new
+  /// exercises; taking gear away swaps the exercises that need it. Quests
+  /// already started are left alone, except for tasks not yet begun.
+  static EquipmentChange setEquipment(AppState s, Set<Equipment> equipment, String today) {
+    final p = s.player;
+    if (p == null) return const EquipmentChange();
+    final added = equipment.difference(p.equipment);
+    final removed = p.equipment.difference(equipment);
+    if (added.isEmpty && removed.isEmpty) return const EquipmentChange();
+    p.equipment = {...equipment};
+    final rebuilt = regenerateDaily(s, today);
+    var swapped = 0;
+    for (final q in s.today) {
+      swapped += adaptQuestToEquipment(s, q);
+    }
+    return EquipmentChange(
+      added: added,
+      removed: removed,
+      questRebuilt: rebuilt,
+      tasksSwapped: swapped,
+    );
+  }
+
+  // -------------------------------------------------------------------------
   // Planned rest day
   // -------------------------------------------------------------------------
 
@@ -534,7 +613,7 @@ class Engine {
       p.stepGoldKey = day;
       p.stepGoldClaimed = 0;
     }
-    final earned = min(GameRules.maxStepGoldPerDay, steps ~/ GameRules.stepsPerGold);
+    final earned = min(Perks.stepGoldCap(p), steps ~/ GameRules.stepsPerGold);
     final pay = earned - p.stepGoldClaimed;
     if (pay <= 0) return 0;
     p.stepGoldClaimed = earned;
@@ -545,7 +624,7 @@ class Engine {
       AlertKind.reward,
       '+$pay gold for walking',
       '$steps steps today. Steps pay ${GameRules.stepsPerGold} per gold, '
-          'up to ${GameRules.maxStepGoldPerDay} a day.',
+          'up to ${Perks.stepGoldCap(p)} a day.',
       at ?? DateTime.now().toIso8601String(),
     );
     return pay;
@@ -591,8 +670,8 @@ class Engine {
 
   static String? shopBlockReason(Player p, ShopItem item) {
     if (p.gold < item.price) return 'Not enough gold.';
-    if (item.id == 'shield' && p.shields >= GameRules.maxShields) {
-      return 'You can hold ${GameRules.maxShields} shields.';
+    if (item.id == 'shield' && p.shields >= Perks.shieldCap(p)) {
+      return 'You can hold ${Perks.shieldCap(p)} shields.';
     }
     if (item.id == 'boost' && p.boosts >= GameRules.maxBoosts) {
       return 'You can hold ${GameRules.maxBoosts} boosts.';
@@ -697,7 +776,7 @@ class Engine {
       player.streakCountedKey = day;
       if (player.streak > player.bestStreak) player.bestStreak = player.streak;
       if (player.streak % GameRules.streakShieldEvery == 0 &&
-          player.shields < GameRules.maxShields) {
+          player.shields < Perks.shieldCap(player)) {
         player.shields++;
         shieldEarned = true;
       }
@@ -729,11 +808,13 @@ class Engine {
     if (base > 0 && player.cursed && quest.kind != QuestKind.penalty) {
       curseCut = ((base + bonus + boostBonus) * (1 - GameRules.curseXpMultiplier)).round();
     }
-    quest.xpEarned = base + bonus + boostBonus - curseCut;
+    // Second Wind: a skill-tree bonus on top of everything earned.
+    final perkXp = ((base + bonus + boostBonus) * (Perks.xpMultiplier(player) - 1)).round();
+    quest.xpEarned = base + bonus + boostBonus + perkXp - curseCut;
     _addXp(s, quest.xpEarned, quest.title, at);
 
     // Gold.
-    var gold = quest.xpEarned ~/ GameRules.goldPerXpDivisor;
+    var gold = ((quest.xpEarned ~/ GameRules.goldPerXpDivisor) * Perks.goldMultiplier(player)).round();
     if (quest.xpEarned > 0 && gold < 1) gold = 1;
     if (quest.progress >= 0.999) gold += quest.goldReward;
     quest.goldEarned = gold;
@@ -755,7 +836,7 @@ class Engine {
     var bossDefeated = false;
     final boss = s.boss;
     if (boss != null && !boss.defeated && quest.xpEarned > 0) {
-      bossDamage = min(boss.hp, quest.xpEarned);
+      bossDamage = min(boss.hp, (quest.xpEarned * Perks.bossDamageMultiplier(player)).round());
       boss.hp -= bossDamage;
       if (boss.hp <= 0) {
         boss.hp = 0;
@@ -764,7 +845,7 @@ class Engine {
         player.bossesDefeated++;
         player.gold += GameRules.bossRewardGold;
         player.goldTotal += GameRules.bossRewardGold;
-        if (player.shields < GameRules.maxShields) player.shields++;
+        if (player.shields < Perks.shieldCap(player)) player.shields++;
         _addXp(s, GameRules.bossRewardXp, 'Boss defeated: ${boss.name}', at);
         pushAlert(s, AlertKind.boss, '${boss.name} defeated',
             '+${GameRules.bossRewardXp} XP, +${GameRules.bossRewardGold} gold and a Streak Shield.', at);
@@ -776,6 +857,7 @@ class Engine {
           'Rank ${player.rank.letter}, ${player.rank.title.toLowerCase()}.', at);
     }
 
+    Extras.onQuestFinished(s, quest, at);
     final unlocked = _evaluateAchievements(s, at);
 
     return QuestResult(
@@ -790,6 +872,7 @@ class Engine {
       achievements: unlocked,
       goldEarned: gold,
       boostXp: boostBonus,
+      perkXp: perkXp,
       boostUsed: boostUsed,
       curseCut: curseCut,
       penaltyCleared: penaltyCleared,
@@ -937,12 +1020,37 @@ class Engine {
     Achievement('boss_5', 'Warden of the gates', 'Defeat 5 weekly bosses.', 500,
         (s) => s.player!.bossesDefeated >= 5,
         rewardTitle: 'Gate Warden'),
+    Achievement('pr_1', 'Stronger', 'Set a personal record on a lift.', 60,
+        (s) => s.lifts.values.any((l) => l.length >= 2 && l.last.e1rm > l.take(l.length - 1).map((e) => e.e1rm).reduce((a, b) => a > b ? a : b))),
+    Achievement('plan_done', 'Plan complete', 'Finish a multi-week plan.', 200,
+        (s) => s.alerts.any((a) => a.title.startsWith('Plan complete'))),
+    Achievement('skill_5', 'Specialist', 'Spend 5 skill points.', 80,
+        (s) => Perks.spent(s.player!) >= 5),
+    Achievement('water_7', 'Well hydrated', 'Reach your water goal on 7 days.', 80,
+        (s) => s.player!.goldTotal > 0 && s.alerts.where((a) => a.title == 'Hydration goal reached').length >= 7),
     Achievement('gold_500', 'Treasure hunter', 'Earn 500 gold in total.', 100,
         (s) => s.player!.goldTotal >= 500),
   ];
 }
 
 enum HealthWorkoutKind { strength, interval, mindBody }
+
+/// What changed when the player edited their equipment.
+class EquipmentChange {
+  const EquipmentChange({
+    this.added = const {},
+    this.removed = const {},
+    this.questRebuilt = false,
+    this.tasksSwapped = 0,
+  });
+
+  final Set<Equipment> added;
+  final Set<Equipment> removed;
+  final bool questRebuilt;
+  final int tasksSwapped;
+
+  bool get any => added.isNotEmpty || removed.isNotEmpty;
+}
 
 class ShopItem {
   const ShopItem({
@@ -989,6 +1097,7 @@ class QuestResult {
     this.boostXp = 0,
     this.boostUsed = false,
     this.curseCut = 0,
+    this.perkXp = 0,
     this.penaltyCleared = false,
     this.bossDamage = 0,
     this.bossDefeated = false,
@@ -1011,6 +1120,7 @@ class QuestResult {
   final int boostXp;
   final bool boostUsed;
   final int curseCut;
+  final int perkXp;
   final bool penaltyCleared;
   final int bossDamage;
   final bool bossDefeated;

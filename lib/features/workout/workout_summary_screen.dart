@@ -214,6 +214,8 @@ class WorkoutSummaryScreen extends ConsumerWidget {
                         if (result.streakBonusXp > 0)
                           _line(text, '${result.streak}-day streak bonus',
                               '+${result.streakBonusXp} XP'),
+                        if (result.perkXp > 0)
+                          _line(text, 'Skill bonus', '+${result.perkXp} XP'),
                         if (result.boostXp > 0)
                           _line(text, 'XP boost', '+${result.boostXp} XP'),
                         if (result.curseCut > 0)

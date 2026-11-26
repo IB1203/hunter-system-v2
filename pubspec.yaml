@@ -10,8 +10,11 @@ environment:
 dependencies:
   flutter:
     sdk: flutter
+  flutter_local_notifications: ^23.0.4
   flutter_riverpod: ^2.6.1
+  health: ^14.0.0
   shared_preferences: ^2.3.0
+  timezone: ^0.11.2
 
 dev_dependencies:
   flutter_test:

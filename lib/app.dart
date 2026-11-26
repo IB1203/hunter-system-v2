@@ -13,6 +13,7 @@ import 'features/inbox/inbox_screen.dart';
 import 'features/library/library_screen.dart';
 import 'features/onboarding/onboarding_screen.dart';
 import 'features/profile/profile_screen.dart';
+import 'features/tutorial/tutorial_dialog.dart';
 import 'features/progress/progress_screen.dart';
 import 'features/quests/quests_screen.dart';
 import 'state/app_controller.dart';
@@ -29,9 +30,17 @@ class HunterApp extends StatelessWidget {
       builder: (context, child) => Consumer(
         builder: (context, ref, _) {
           final on = ref.watch(appProvider.select((s) => s.player?.animations ?? true));
-          return MotionScope(
-            enabled: on,
-            child: AuroraBackground(child: child ?? const SizedBox.shrink()),
+          final scale = ref.watch(appProvider.select((s) => s.player?.textScale ?? 1.0));
+          final contrast = ref.watch(appProvider.select((s) => s.player?.highContrast ?? false));
+          return MediaQuery(
+            data: MediaQuery.of(context).copyWith(textScaler: TextScaler.linear(scale)),
+            child: A11yScope(
+              highContrast: contrast,
+              child: MotionScope(
+                enabled: on,
+                child: AuroraBackground(child: child ?? const SizedBox.shrink()),
+              ),
+            ),
           );
         },
       ),
@@ -100,6 +109,17 @@ class _ShellState extends ConsumerState<_Shell> with SingleTickerProviderStateMi
   late final AnimationController _fade =
       AnimationController(vsync: this, duration: const Duration(milliseconds: 320))
         ..value = 1;
+
+  @override
+  void initState() {
+    super.initState();
+    // First launch: a short guide, shown once.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final seen = ref.read(appProvider).player?.tutorialSeen ?? true;
+      if (!seen) showTutorial(context, ref);
+    });
+  }
 
   @override
   void dispose() {

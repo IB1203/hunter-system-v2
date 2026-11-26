@@ -23,6 +23,19 @@ class MotionScope extends InheritedWidget {
   bool updateShouldNotify(MotionScope old) => old.enabled != enabled;
 }
 
+/// Tells panels to use a stronger, more opaque style for readability.
+class A11yScope extends InheritedWidget {
+  const A11yScope({super.key, required this.highContrast, required super.child});
+
+  final bool highContrast;
+
+  static bool highContrastOf(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<A11yScope>()?.highContrast ?? false;
+
+  @override
+  bool updateShouldNotify(A11yScope old) => old.highContrast != highContrast;
+}
+
 /// Fades and slides its child in, optionally after a delay. Use [delay] to
 /// stagger a list so it builds in like a System window booting up.
 class FadeSlideIn extends StatelessWidget {

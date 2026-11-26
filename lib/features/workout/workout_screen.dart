@@ -9,6 +9,7 @@ import '../../core/motion.dart';
 import '../../core/theme.dart';
 import '../../core/widgets.dart';
 import '../../domain/exercise_catalog.dart';
+import '../../domain/extras.dart';
 import '../../domain/models.dart';
 import '../../state/app_controller.dart';
 import '../quests/quest_card.dart';
@@ -35,6 +36,7 @@ class _WorkoutScreenState extends ConsumerState<WorkoutScreen> {
   int _restLeft = 0;
   int _restTotal = 0;
   bool _lastWasBest = false;
+  double _weightKg = 0; // for weighted exercises, always stored in kg
   Timer? _ticker;
   Color _accent = Hx.mana;
 
@@ -64,6 +66,18 @@ class _WorkoutScreenState extends ConsumerState<WorkoutScreen> {
     _count = q.tasks[index].target;
     _elapsed = 0;
     _running = false;
+    final task = q.tasks[index];
+    final exercise = ExerciseCatalog.byId(task.exerciseId);
+    _weightKg = Extras.isWeighted(exercise)
+        ? Extras.suggestWeight(ref.read(appProvider), exercise.id, targetReps: task.target) ?? 0
+        : 0;
+  }
+
+  /// A short click for the last seconds of a timer and when a rest ends.
+  void _beep() {
+    if (ref.read(appProvider).player?.soundCues ?? false) {
+      SystemSound.play(SystemSoundType.click);
+    }
   }
 
   void _buzz() {
@@ -79,15 +93,20 @@ class _WorkoutScreenState extends ConsumerState<WorkoutScreen> {
     if (_resting) {
       if (_restLeft <= 1) {
         _buzz();
+        _beep();
         _endRest();
       } else {
+        if (_restLeft <= 4) _beep();
         setState(() => _restLeft--);
       }
     } else if (_running) {
       final task = q.tasks[_index];
       setState(() => _elapsed++);
+      final left = task.target - _elapsed;
+      if (left >= 1 && left <= 3) _beep();
       if (_elapsed >= task.target) {
         _buzz();
+        _beep();
         _completeSet();
       }
     }
@@ -110,7 +129,16 @@ class _WorkoutScreenState extends ConsumerState<WorkoutScreen> {
     final amount = task.tracking == Tracking.reps
         ? _count
         : (_elapsed > 0 ? _elapsed : task.target);
-    final best = ref.read(appProvider.notifier).logSet(q, _index, amount);
+    final controller = ref.read(appProvider.notifier);
+    var best = controller.logSet(q, _index, amount);
+    final exercise = ExerciseCatalog.byId(task.exerciseId);
+    if (Extras.isWeighted(exercise) &&
+        task.tracking == Tracking.reps &&
+        _weightKg > 0 &&
+        amount > 0) {
+      // Weighted sets are logged so progress and records can be tracked.
+      best = controller.logLift(exercise.id, _weightKg, amount).isPR || best;
+    }
     _buzz();
 
     if (q.allTasksFinished) {
@@ -124,6 +152,56 @@ class _WorkoutScreenState extends ConsumerState<WorkoutScreen> {
       _restLeft = task.restSeconds;
       _restTotal = task.restSeconds;
     });
+  }
+
+  Widget _weightRow(Exercise e, TextTheme text) {
+    final lbs = ref.watch(appProvider.select((s) => s.player?.useLbs ?? false));
+    final history = ref.read(appProvider).lifts[e.id];
+    final last = (history == null || history.isEmpty) ? null : history.last;
+    final step = Extras.stepFor(e, lbs);
+
+    void change(double delta) {
+      final display = (Extras.toDisplay(_weightKg, lbs) + delta).clamp(0, 1000).toDouble();
+      setState(() => _weightKg = Extras.fromDisplay(display, lbs));
+    }
+
+    return Padding(
+      padding: const EdgeInsets.only(top: 18),
+      child: SystemPanel(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+        child: Row(
+          children: [
+            IconButton.outlined(
+              tooltip: 'Less weight',
+              onPressed: () => change(-step),
+              icon: const Icon(Icons.remove),
+            ),
+            Expanded(
+              child: Column(
+                children: [
+                  Text(
+                    _weightKg <= 0 ? 'Set weight' : Extras.formatWeight(_weightKg, lbs),
+                    style: text.titleLarge,
+                  ),
+                  Text(
+                    last == null
+                        ? 'Weight is saved so you can track progress.'
+                        : 'Last time: ${Extras.formatWeight(last.kg, lbs)} x ${last.reps}',
+                    style: text.bodySmall!.copyWith(color: Hx.textDim),
+                    textAlign: TextAlign.center,
+                  ),
+                ],
+              ),
+            ),
+            IconButton.outlined(
+              tooltip: 'More weight',
+              onPressed: () => change(step),
+              icon: const Icon(Icons.add),
+            ),
+          ],
+        ),
+      ),
+    );
   }
 
   void _skip() {
@@ -424,6 +502,7 @@ class _WorkoutScreenState extends ConsumerState<WorkoutScreen> {
               style: text.titleSmall!.copyWith(color: Hx.textDim),
               textAlign: TextAlign.center,
             ),
+            if (Extras.isWeighted(e)) _weightRow(e, text),
           ],
           const SizedBox(height: 24),
           SystemPanel(

@@ -33,7 +33,8 @@ class SystemPanel extends StatelessWidget {
     final plain = accent == Hx.line;
     // Reduce-motion also turns off the live blur, which is the costly part.
     final blur = MotionScope.of(context);
-    final solidTint = color != Hx.panel;
+    final highContrast = A11yScope.highContrastOf(context);
+    final solidTint = color != Hx.panel || highContrast;
 
     // Frosted glass: a light, cool tint that lets the colour behind show
     // through, brighter at the top-left where light would catch it.
@@ -41,7 +42,9 @@ class SystemPanel extends StatelessWidget {
       begin: Alignment.topLeft,
       end: Alignment.bottomRight,
       colors: solidTint
-          ? [color.withValues(alpha: 0.94), color.withValues(alpha: 0.86)]
+          ? highContrast && color == Hx.panel
+              ? [const Color(0xFF2B1B14).withValues(alpha: 0.96), const Color(0xFF1A100C).withValues(alpha: 0.96)]
+              : [color.withValues(alpha: 0.94), color.withValues(alpha: 0.86)]
           : [
               const Color(0xFFFFEFE2).withValues(alpha: blur ? 0.17 : 0.13),
               const Color(0xFFFFE0CC).withValues(alpha: blur ? 0.06 : 0.05),

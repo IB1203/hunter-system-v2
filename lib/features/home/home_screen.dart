@@ -6,6 +6,7 @@ import '../../core/motion.dart';
 import '../../core/theme.dart';
 import '../../core/widgets.dart';
 import '../../domain/engine.dart';
+import '../../domain/extras.dart';
 import '../../domain/exercise_catalog.dart';
 import '../../domain/models.dart';
 import '../../domain/programs.dart';
@@ -13,6 +14,10 @@ import '../../state/app_controller.dart';
 import '../../state/health_service.dart';
 import '../boss/boss_card.dart';
 import '../gates/gates_screen.dart';
+import '../history/history_screen.dart';
+import '../plans/plans_screen.dart';
+import '../routines/routines_screen.dart';
+import '../skills/skills_screen.dart';
 import '../inbox/inbox_screen.dart';
 import '../quests/quest_card.dart';
 import '../quests/quest_sheets.dart';
@@ -112,6 +117,8 @@ class HomeScreen extends ConsumerWidget {
             const SizedBox(height: 8),
             stagger(_StepsCard(steps: steps, player: player)),
           ],
+          const SizedBox(height: 8),
+          stagger(_WaterCard(ml: Extras.waterToday(state, today), goal: player.waterGoalMl)),
           if (player.cursed) ...[
             const SizedBox(height: 12),
             stagger(_CurseBanner(hasQuest: state.penaltyQuest != null)),
@@ -205,6 +212,66 @@ class HomeScreen extends ConsumerWidget {
                           on: false,
                           onTap: () => ref.read(tabProvider.notifier).go(2),
                         ),
+                ),
+              ],
+            ),
+          ),
+          const SectionHeading('Train and track'),
+          stagger(
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(
+                  child: _Tile(
+                    icon: Icons.insights,
+                    title: 'History',
+                    subtitle: 'Calendar, lifts, body',
+                    on: false,
+                    onTap: () => _push(context, const HistoryScreen()),
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: _Tile(
+                    style: _TileStyle.cream,
+                    icon: Icons.edit_note,
+                    title: 'My routines',
+                    subtitle: state.routines.isEmpty
+                        ? 'Build your own workout'
+                        : '${state.routines.length} saved',
+                    on: state.routines.isNotEmpty,
+                    onTap: () => _push(context, const RoutinesScreen()),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 12),
+          stagger(
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(
+                  child: _Tile(
+                    style: _TileStyle.peach,
+                    icon: Icons.event_note,
+                    title: 'Plans',
+                    subtitle: Extras.activePlan(state)?.name ?? 'Multi-week goals',
+                    on: Extras.activePlan(state) != null,
+                    onTap: () => _push(context, const PlansScreen()),
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: _Tile(
+                    icon: Icons.auto_awesome,
+                    title: 'Skills',
+                    subtitle: Perks.free(player) > 0
+                        ? '${Perks.free(player)} points to spend'
+                        : 'Permanent bonuses',
+                    on: Perks.free(player) > 0,
+                    onTap: () => _push(context, const SkillsScreen()),
+                  ),
                 ),
               ],
             ),
@@ -827,6 +894,64 @@ class _MiniToggle extends StatelessWidget {
           height: 20,
           decoration: const BoxDecoration(shape: BoxShape.circle, color: Colors.white),
         ),
+      ),
+    );
+  }
+}
+
+/// Today's water, with quick add buttons. Reaching the goal pays a little gold.
+class _WaterCard extends ConsumerWidget {
+  const _WaterCard({required this.ml, required this.goal});
+
+  final int ml;
+  final int goal;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final text = Theme.of(context).textTheme;
+    final controller = ref.read(appProvider.notifier);
+    return SystemPanel(
+      accent: ml >= goal ? Hx.vital : Hx.line,
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              const Icon(Icons.water_drop_outlined, color: Color(0xFF8CCBFF), size: 20),
+              const SizedBox(width: 10),
+              Expanded(
+                child: CountUp(value: ml, suffix: ' / $goal ml', style: text.titleMedium),
+              ),
+              IconButton(
+                tooltip: 'Remove 250 ml',
+                visualDensity: VisualDensity.compact,
+                onPressed: ml <= 0 ? null : () => controller.addWater(-250),
+                icon: const Icon(Icons.remove_circle_outline),
+              ),
+              FilledButton.tonal(
+                onPressed: () => controller.addWater(250),
+                style: FilledButton.styleFrom(minimumSize: const Size(0, 38)),
+                child: const Text('+250'),
+              ),
+              const SizedBox(width: 6),
+              FilledButton.tonal(
+                onPressed: () => controller.addWater(500),
+                style: FilledButton.styleFrom(minimumSize: const Size(0, 38)),
+                child: const Text('+500'),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          XpBar(progress: goal == 0 ? 0 : ml / goal, color: const Color(0xFF8CCBFF), height: 6),
+          const SizedBox(height: 4),
+          Text(
+            ml >= goal
+                ? 'Goal reached. Nice.'
+                : '+${Extras.waterGold} gold when you reach your daily goal.',
+            style: text.bodySmall!.copyWith(color: Hx.textDim),
+          ),
+        ],
       ),
     );
   }

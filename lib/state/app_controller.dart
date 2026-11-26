@@ -7,6 +7,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../domain/backup.dart';
 import '../domain/engine.dart';
+import '../domain/extras.dart';
+import '../domain/tracking_models.dart';
 import '../domain/models.dart';
 import '../domain/notification_planner.dart';
 import 'health_service.dart';
@@ -237,6 +239,87 @@ class AppController extends Notifier<AppState> {
     _commit();
     if (result != null) _shareWorkout(quest);
     return result;
+  }
+
+  /// Saves the equipment the player has and updates today's quests to match.
+  EquipmentChange setEquipment(Set<Equipment> equipment) {
+    final change = Engine.setEquipment(state, equipment, todayKey());
+    if (change.any) _commit();
+    return change;
+  }
+
+  // ---- Lifts, body, water -------------------------------------------------
+
+  LiftResult logLift(String exerciseId, double kg, int reps) {
+    final result = Extras.logLift(
+      state,
+      exerciseId,
+      kg,
+      reps,
+      todayKey(),
+      at: DateTime.now().toIso8601String(),
+    );
+    _commit();
+    return result;
+  }
+
+  void addMeasurement(Measurement m) {
+    Extras.addMeasurement(state, m);
+    _commit();
+  }
+
+  void addWater(int ml) {
+    Extras.addWater(state, todayKey(), ml, at: DateTime.now().toIso8601String());
+    _commit();
+  }
+
+  // ---- Routines and plans ----------------------------------------------------
+
+  void saveRoutine(Routine r) {
+    Extras.saveRoutine(state, r);
+    _commit();
+  }
+
+  void deleteRoutine(String id) {
+    Extras.deleteRoutine(state, id);
+    _commit();
+  }
+
+  Quest? enterRoutine(String id) {
+    final q = Extras.enterRoutine(state, todayKey(), id);
+    if (q != null) _commit();
+    return q;
+  }
+
+  void startPlan(String id) {
+    if (Extras.startPlan(state, id)) _commit();
+  }
+
+  void stopPlan() {
+    Extras.stopPlan(state);
+    _commit();
+  }
+
+  Quest? enterPlanSession() {
+    final q = Extras.enterPlanSession(state, todayKey());
+    if (q != null) _commit();
+    return q;
+  }
+
+  // ---- Skill tree --------------------------------------------------------------
+
+  bool upgradePerk(String id) {
+    final p = state.player;
+    if (p == null || !Perks.upgrade(p, id)) return false;
+    _commit();
+    return true;
+  }
+
+  bool resetPerks() {
+    final p = state.player;
+    if (p == null || !Perks.reset(p)) return false;
+    _commit();
+    return true;
   }
 
   bool takeRestDay() {

@@ -1,10 +1,13 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/theme.dart';
 import '../../core/widgets.dart';
 import '../../domain/models.dart';
+import '../../state/app_controller.dart';
+import '../workout/pre_workout_sheet.dart';
 import '../workout/workout_screen.dart';
 import 'quest_detail_screen.dart';
 
@@ -90,9 +93,25 @@ void openQuest(BuildContext context, Quest quest) {
   );
 }
 
-void startWorkout(BuildContext context, Quest quest) {
+/// Opens the workout. Unless the player turned it off, a "Before you start"
+/// checklist (equipment and quick settings) comes first.
+Future<void> startWorkout(BuildContext context, Quest quest) async {
+  final container = ProviderScope.containerOf(context, listen: false);
+  final ask = container.read(appProvider).player?.preWorkoutChecklist ?? false;
+  var target = quest;
+  if (ask) {
+    final chosen = await showPreWorkoutSheet(context, quest);
+    if (chosen == null || !context.mounted) return;
+    if (chosen.id != quest.id) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Your quest was updated for the equipment you have.')),
+      );
+    }
+    target = chosen;
+  }
+  if (!context.mounted) return;
   Navigator.of(context).push(
-    MaterialPageRoute<void>(builder: (_) => WorkoutScreen(questId: quest.id)),
+    MaterialPageRoute<void>(builder: (_) => WorkoutScreen(questId: target.id)),
   );
 }
 

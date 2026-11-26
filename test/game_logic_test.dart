@@ -4,6 +4,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:hunter_system/core/game_rules.dart';
 import 'package:hunter_system/domain/backup.dart';
 import 'package:hunter_system/domain/engine.dart';
+import 'package:hunter_system/domain/extras.dart';
+import 'package:hunter_system/domain/tracking_models.dart';
 import 'package:hunter_system/domain/exercise_catalog.dart';
 import 'package:hunter_system/domain/models.dart';
 import 'package:hunter_system/domain/notification_planner.dart';
@@ -831,6 +833,9 @@ void main() {
     });
   });
 
+  String flipChar(String code, int i) =>
+      code.substring(0, i) + (code[i] == 'A' ? 'B' : 'A') + code.substring(i + 1);
+
   group('Backup codes', () {
     test('a code restores the whole save', () {
       final s = trained(5);
@@ -862,7 +867,7 @@ void main() {
         'hello world',
         'HSBK2.abc.def',
         code.substring(0, code.length - 12),
-        '${code.substring(0, code.length - 3)}AAA',
+        flipChar(code, code.length - 40),
       ]) {
         try {
           Backup.decode(bad);
@@ -932,6 +937,287 @@ void main() {
       final plan = NotificationPlanner.plan(s, at(6, 7, 0));
       bool today(PlannedNotification n) => n.at.day == at(6, 7, 0).day && n.channel != 'boss';
       expect(plan.where((n) => today(n) && n.channel == 'quests').isEmpty, isTrue);
+    });
+  });
+
+  group('Equipment changes', () {
+    test('buying gear rebuilds an untouched daily quest and unlocks exercises', () {
+      final s = freshState();
+      final before = s.dailyQuest!.id;
+      final change = Engine.setEquipment(
+        s,
+        {Equipment.dumbbells, Equipment.bands, Equipment.bench},
+        day(0),
+      );
+      expect(change.any, isTrue);
+      expect(change.added.length, 3);
+      expect(change.questRebuilt, isTrue);
+      expect(s.dailyQuest!.id, isNot(before));
+      expect(s.player!.equipment.contains(Equipment.dumbbells), isTrue);
+      for (final t in s.dailyQuest!.tasks) {
+        final e = ExerciseCatalog.byId(t.exerciseId);
+        expect(e.equipment.every(s.player!.equipment.contains), isTrue, reason: e.id);
+      }
+    });
+
+    test('a quest already started is not rebuilt', () {
+      final s = freshState();
+      final q = s.dailyQuest!;
+      Engine.logSet(s, q, 0, q.tasks[0].target);
+      final change = Engine.setEquipment(s, {Equipment.dumbbells}, day(0));
+      expect(change.any, isTrue);
+      expect(change.questRebuilt, isFalse);
+      expect(identical(s.dailyQuest, q), isTrue);
+    });
+
+    test('no change means nothing happens', () {
+      final s = freshState();
+      final id = s.dailyQuest!.id;
+      final change = Engine.setEquipment(s, {}, day(0));
+      expect(change.any, isFalse);
+      expect(s.dailyQuest!.id, id);
+    });
+
+    test('removing gear swaps the exercises that need it, but not finished ones', () {
+      final p = newPlayer(equipment: {Equipment.dumbbells, Equipment.bands, Equipment.bench});
+      p.level = 6;
+      final s = freshState(player: p);
+      completeAll(s, s.dailyQuest!);
+      final gate = Engine.enterGate(s, day(0), 'dumbbell_gate')!;
+      expect(Engine.equipmentUsedBy(gate).contains(Equipment.dumbbells), isTrue);
+      final change = Engine.setEquipment(s, {}, day(0));
+      expect(change.removed.length, 3);
+      expect(change.tasksSwapped, greaterThanOrEqualTo(1));
+      expect(gate.tasks, isNotEmpty);
+      expect(Engine.unusableExercises(s.player!, gate).length,
+          lessThan(Engine.unusableExercises(
+              newPlayer(equipment: {Equipment.dumbbells}), gate).length + 1));
+    });
+
+    test('the checklist is on by default and survives a save', () {
+      final s = freshState();
+      expect(s.player!.preWorkoutChecklist, isTrue);
+      s.player!.preWorkoutChecklist = false;
+      final back = AppState.fromJson(jsonDecode(jsonEncode(s.toJson())) as Map<String, dynamic>);
+      expect(back.player!.preWorkoutChecklist, isFalse);
+    });
+  });
+
+  group('Lift logging', () {
+    test('flags a personal record only when the estimated max goes up', () {
+      final s = freshState();
+      expect(Extras.logLift(s, 'barbell_back_squat', 60, 8, day(0)).isPR, isFalse); // first ever
+      expect(Extras.logLift(s, 'barbell_back_squat', 60, 8, day(1)).isPR, isFalse);
+      expect(Extras.logLift(s, 'barbell_back_squat', 65, 8, day(2)).isPR, isTrue);
+      expect(Extras.logLift(s, 'barbell_back_squat', 50, 5, day(3)).isPR, isFalse);
+      expect(s.alerts.first.kind, AlertKind.reward);
+    });
+
+    test('suggests more weight only after hitting every target rep', () {
+      final s = freshState();
+      Extras.logLift(s, 'barbell_back_squat', 60, 8, day(0));
+      Extras.logLift(s, 'barbell_back_squat', 60, 8, day(0));
+      expect(Extras.suggestWeight(s, 'barbell_back_squat', targetReps: 8), 62.5);
+      Extras.logLift(s, 'barbell_back_squat', 62.5, 8, day(1));
+      Extras.logLift(s, 'barbell_back_squat', 62.5, 6, day(1)); // missed reps
+      expect(Extras.suggestWeight(s, 'barbell_back_squat', targetReps: 8), 62.5);
+      expect(Extras.suggestWeight(s, 'leg_press', targetReps: 10), isNull);
+    });
+
+    test('units convert and the step suits the equipment', () {
+      expect(Extras.formatWeight(100, true), '220.5 lb');
+      expect(Extras.formatWeight(20, false), '20 kg');
+      expect(Extras.stepFor(ExerciseCatalog.byId('leg_press'), false), 5);
+      expect(Extras.stepFor(ExerciseCatalog.byId('barbell_curl'), true), 5);
+      expect(Extras.isWeighted(ExerciseCatalog.byId('db_curl')), isTrue);
+      expect(Extras.isWeighted(ExerciseCatalog.byId('push_up')), isFalse);
+    });
+
+    test('lifts and measurements survive a save', () {
+      final s = freshState();
+      Extras.logLift(s, 'db_curl', 12, 10, day(0));
+      Extras.addMeasurement(s, const Measurement(date: '2026-01-02', weightKg: 80, waistCm: 90));
+      Extras.addMeasurement(s, const Measurement(date: '2026-01-02', weightKg: 79.5));
+      expect(s.measurements.length, 1);
+      final back = AppState.fromJson(jsonDecode(jsonEncode(s.toJson())) as Map<String, dynamic>);
+      expect(back.lifts['db_curl']!.first.kg, 12);
+      expect(back.measurements.first.weightKg, 79.5);
+      expect(Extras.personalBests(back).length, 1);
+    });
+  });
+
+  group('Routines', () {
+    test('a saved routine runs as a quest with the chosen sets and reps', () {
+      final s = freshState();
+      completeAll(s, s.dailyQuest!);
+      final r = Routine(id: 'r1', name: 'Push day', items: [
+        RoutineItem(exerciseId: 'push_up', sets: 4, target: 12),
+        RoutineItem(exerciseId: 'plank', sets: 2, target: 45),
+      ]);
+      Extras.saveRoutine(s, r);
+      final q = Extras.enterRoutine(s, day(0), 'r1')!;
+      expect(q.title, 'Push day');
+      expect(q.tasks.length, 2);
+      expect(q.tasks[0].sets, 4);
+      expect(q.tasks[0].target, 12);
+      expect(q.tasks[1].target, 45);
+      expect(q.kind, QuestKind.gate);
+    });
+
+    test('is locked until the daily quest is done, and when empty', () {
+      final s = freshState();
+      Extras.saveRoutine(s, Routine(id: 'r2', name: 'x', items: [RoutineItem(exerciseId: 'push_up')]));
+      expect(Extras.enterRoutine(s, day(0), 'r2'), isNull);
+      completeAll(s, s.dailyQuest!);
+      Extras.saveRoutine(s, Routine(id: 'empty', name: 'none'));
+      expect(Extras.enterRoutine(s, day(0), 'empty'), isNull);
+      expect(Extras.enterRoutine(s, day(0), 'r2'), isNotNull);
+      Extras.deleteRoutine(s, 'r2');
+      expect(s.routines.length, 1);
+    });
+
+    test('gear the player lacks is swapped out', () {
+      final s = freshState();
+      completeAll(s, s.dailyQuest!);
+      Extras.saveRoutine(s, Routine(id: 'g', name: 'Gym', items: [
+        RoutineItem(exerciseId: 'barbell_back_squat'),
+      ]));
+      final q = Extras.enterRoutine(s, day(0), 'g')!;
+      expect(Engine.unusableExercises(s.player!, q), isEmpty);
+    });
+  });
+
+  group('Plans', () {
+    test('every plan builds every session with real exercises', () {
+      for (final plan in Plans.all) {
+        for (var i = 0; i < plan.sessions; i++) {
+          final tasks = plan.build(i);
+          expect(tasks, isNotEmpty, reason: '${plan.id} #$i');
+          for (final t in tasks) {
+            expect(t.sets, greaterThan(0));
+            expect(t.target, greaterThan(0));
+            ExerciseCatalog.byId(t.exerciseId);
+          }
+        }
+      }
+    });
+
+    test('push-up plan ramps from 5 to 20 reps', () {
+      final plan = Plans.byId('pushup20')!;
+      expect(plan.build(0).first.target, 5);
+      expect(plan.build(plan.sessions - 1).first.target, 20);
+    });
+
+    test('finishing sessions advances the plan, then completes it', () {
+      final s = freshState();
+      expect(Extras.startPlan(s, 'plank2min'), isTrue);
+      completeAll(s, s.dailyQuest!);
+      final plan = Plans.byId('plank2min')!;
+      for (var i = 0; i < plan.sessions; i++) {
+        // Free up the daily cap between sessions.
+        s.today.removeWhere((q) => q.kind == QuestKind.gate);
+        final q = Extras.enterPlanSession(s, day(0));
+        expect(q, isNotNull, reason: 'session $i');
+        expect(s.player!.planDone, i);
+        completeAll(s, q!);
+      }
+      expect(s.player!.activePlanId, '');
+      expect(s.alerts.any((a) => a.title.startsWith('Plan complete')), isTrue);
+    });
+
+    test('a half-done session does not count', () {
+      final s = freshState();
+      Extras.startPlan(s, 'plank2min');
+      completeAll(s, s.dailyQuest!);
+      final q = Extras.enterPlanSession(s, day(0))!;
+      Engine.logSet(s, q, 0, q.tasks[0].target);
+      Engine.finishQuest(s, q, at: '${day(0)}T10:00:00');
+      expect(s.player!.planDone, 0);
+    });
+  });
+
+  group('Water', () {
+    test('adds up, resets each day, and pays once at the goal', () {
+      final s = freshState();
+      expect(Extras.addWater(s, day(0), 1000), 0);
+      expect(Extras.waterToday(s, day(0)), 1000);
+      final gold = s.player!.gold;
+      expect(Extras.addWater(s, day(0), 1000), Extras.waterGold);
+      expect(Extras.addWater(s, day(0), 500), 0);
+      expect(s.player!.gold, gold + Extras.waterGold);
+      expect(Extras.waterToday(s, day(1)), 0);
+      Extras.addWater(s, day(1), -500);
+      expect(Extras.waterToday(s, day(1)), 0);
+    });
+  });
+
+  group('Skill tree', () {
+    test('a point is earned each level and spent one rank at a time', () {
+      final p = newPlayer();
+      expect(Perks.free(p), 0);
+      p.level = 4;
+      expect(Perks.free(p), 3);
+      expect(Perks.upgrade(p, 'second_wind'), isTrue);
+      expect(Perks.rank(p, 'second_wind'), 1);
+      expect(Perks.free(p), 2);
+      p.level = 2;
+      expect(Perks.free(p), 0);
+      expect(Perks.upgrade(p, 'treasure'), isFalse);
+    });
+
+    test('ranks stop at their maximum', () {
+      final p = newPlayer()..level = 30;
+      for (var i = 0; i < 10; i++) {
+        Perks.upgrade(p, 'guardian');
+      }
+      expect(Perks.rank(p, 'guardian'), 3);
+      expect(Perks.shieldCap(p), GameRules.maxShields + 3);
+    });
+
+    test('Second Wind adds XP and Treasure Hunter adds gold', () {
+      final plain = freshState();
+      completeAll(plain, plain.dailyQuest!);
+      final p = newPlayer()..level = 20;
+      p.perks['second_wind'] = 5;
+      p.perks['treasure'] = 3;
+      final boosted = freshState(player: p);
+      final r = completeAll(boosted, boosted.dailyQuest!)!;
+      expect(r.perkXp, greaterThan(0));
+      expect(boosted.dailyQuest!.xpEarned, greaterThan(plain.dailyQuest!.xpEarned));
+      expect(boosted.dailyQuest!.goldEarned, greaterThanOrEqualTo(plain.dailyQuest!.goldEarned));
+    });
+
+    test('Iron Will shrinks the missed-quest penalty', () {
+      final s = trained(5);
+      s.player!.perks['iron_will'] = 2;
+      s.player!.xp = 50;
+      Engine.rollover(s, day(5));
+      Engine.rollover(s, day(6));
+      expect(s.player!.xp, 50 - (GameRules.missedQuestXpPenalty - 10));
+    });
+
+    test('resetting refunds points for gold, and needs the gold', () {
+      final p = newPlayer()..level = 5;
+      Perks.upgrade(p, 'treasure');
+      expect(Perks.reset(p), isFalse);
+      p.gold = 150;
+      expect(Perks.reset(p), isTrue);
+      expect(p.gold, 50);
+      expect(Perks.free(p), 4);
+    });
+
+    test('settings and perks survive a save', () {
+      final s = freshState();
+      s.player!.perks['treasure'] = 2;
+      s.player!.useLbs = true;
+      s.player!.textScale = 1.3;
+      s.player!.highContrast = true;
+      final back = AppState.fromJson(jsonDecode(jsonEncode(s.toJson())) as Map<String, dynamic>);
+      expect(back.player!.perks['treasure'], 2);
+      expect(back.player!.useLbs, isTrue);
+      expect(back.player!.textScale, 1.3);
+      expect(back.player!.highContrast, isTrue);
+      expect(back.player!.soundCues, isTrue);
     });
   });
 }

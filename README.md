@@ -70,6 +70,14 @@ Built and working together:
 | Gold and Armory | Gold from quests; spend it on Streak Shields and XP boosts |
 | System inbox | Every quest, penalty, reward and boss event is logged, with slide-in banners for urgent ones |
 | Health sync | Optional: saves finished quests to Apple Health / Health Connect as workouts and reads steps (1 gold per 1,000, max 10 a day). See HEALTH_SETUP.md |
+| Equipment checklist | Starting any quest opens a "Before you start" popup: tick the equipment you have today, see which exercises use it, and flip quick settings (vibration, animations, show this popup). New gear refreshes an untouched daily quest and unlocks more exercises; unticking gear swaps exercises that need it. Turn the popup off in Profile |
+| Lift logging | Weighted exercises (barbell, dumbbell, kettlebell, cables, machines) get a weight stepper in the workout. Sets are saved, the next weight is suggested when you hit every rep, and new personal records are flagged. kg or lb |
+| History | Calendar heatmap of the last 16 weeks, this week vs last week, per-lift charts and body measurements (History on Home) |
+| My routines | Build your own workouts (exercises, sets, reps) and run them like gates |
+| Plans | Multi-week plans (Push-up 20, Plank to 2 minutes, Squat builder, Walk to jog, 30-day core). The next session unlocks as you finish |
+| Skills | One skill point per level for permanent bonuses: XP, gold, shields, smaller penalties, boss damage, step gold |
+| Water | Daily water tracker with a gold reward for reaching your goal |
+| Accessibility | Text size (90 to 150 percent), high-contrast panels, sound cues, a first-run guide you can replay |
 | Backup | Copy your whole save as one text code and restore it on another phone or after reinstalling (Profile -> Backup). The code is checksummed so a damaged copy is refused instead of wiping your progress |
 | Notifications | Phone notifications for the daily reminder, streak at risk, emergency quests, boss escape, penalties and comebacks. See NOTIFICATIONS.md |
 | Glass look | Frosted-glass panels, buttons, chips, tags and nav bar over a warm brown, amber and peach backdrop of soft, slowly drifting light, with cream and peach tiles, pill tabs, orange switches and a floating glass nav pill. Each panel blurs what is behind it and has a light-catching edge. Turning off animations (or the phone's reduce-motion) also turns off the live blur, which helps older phones |
@@ -156,3 +164,11 @@ call sites.
 ## Adding exercises
 
 Gym and extra-equipment exercises live in `tools/gym_spec.py` (one line each). Add a line, then run `python3 tools/gen_gym.py` to regenerate `lib/domain/exercise_catalog_gym.dart` and the animation map. Use an existing animation name from `tools/poses.py`, or draw a new one there and run `python3 tools/gen_dart.py`.
+
+## Not included (needs more than this app can do alone)
+
+- **Cloud sync and friends / co-op raids:** needs a backend (Firebase, Supabase or your own server) and sign-in.
+- **Camera rep counting:** needs a camera and pose-detection plugin, which is native code.
+- **Home-screen widget and watch app:** native Android/iOS/watchOS code.
+- **Spoken coaching:** needs a text-to-speech plugin. Sound cues use the built-in system click instead.
+- **Real exercise videos and extra languages:** need video assets and translations.

@@ -1,4 +1,5 @@
 import '../core/game_rules.dart';
+import 'tracking_models.dart';
 
 // ---------------------------------------------------------------------------
 // Enums
@@ -274,6 +275,7 @@ class Quest {
     this.goldReward = 0,
     this.goldEarned = 0,
     this.penalized = false,
+    this.planId,
     List<String>? personalBests,
   }) : personalBests = personalBests ?? [];
 
@@ -299,6 +301,9 @@ class Quest {
 
   /// A penalty for this quest has already been applied.
   bool penalized;
+
+  /// Set when this quest is a session of a multi-week plan.
+  String? planId;
 
   /// Exercise ids where the player beat a previous best during this quest.
   final List<String> personalBests;
@@ -342,6 +347,7 @@ class Quest {
         'goldReward': goldReward,
         'goldEarned': goldEarned,
         'penalized': penalized,
+        'planId': planId,
         'personalBests': personalBests,
       };
 
@@ -364,6 +370,7 @@ class Quest {
         goldReward: j['goldReward'] as int? ?? 0,
         goldEarned: j['goldEarned'] as int? ?? 0,
         penalized: j['penalized'] as bool? ?? false,
+        planId: j['planId'] as String?,
         personalBests: List<String>.from(j['personalBests'] as List? ?? const []),
       );
 }
@@ -482,9 +489,21 @@ class Player {
     this.stepGoldClaimed = 0,
     this.restWeekKey = '',
     this.restDayKey = '',
+    this.preWorkoutChecklist = true,
+    this.useLbs = false,
+    this.soundCues = true,
+    this.textScale = 1.0,
+    this.highContrast = false,
+    this.tutorialSeen = false,
+    Map<String, int>? perks,
+    this.waterGoalMl = 2000,
+    this.waterGoldKey = '',
+    this.activePlanId = '',
+    this.planDone = 0,
   })  : attributes = attributes ?? {for (final a in Attribute.values) a: 0},
         achievements = achievements ?? {},
-        records = records ?? {};
+        records = records ?? {},
+        perks = perks ?? {};
 
   String name;
   ExperienceLevel experience;
@@ -555,6 +574,31 @@ class Player {
   String restWeekKey;
   String restDayKey;
 
+  /// Show the equipment and settings checklist before every quest.
+  bool preWorkoutChecklist;
+
+  /// Show weights in pounds instead of kilograms (stored in kg either way).
+  bool useLbs;
+
+  /// Short beeps for the last seconds of a timer and when a rest ends.
+  bool soundCues;
+
+  /// Text size multiplier (0.9 to 1.5) and a higher-contrast glass style.
+  double textScale;
+  bool highContrast;
+  bool tutorialSeen;
+
+  /// Skill tree ranks by perk id.
+  Map<String, int> perks;
+
+  /// Daily water goal, and the day its gold was last paid.
+  int waterGoalMl;
+  String waterGoldKey;
+
+  /// The multi-week plan being followed and how many sessions are done.
+  String activePlanId;
+  int planDone;
+
   RankRule get rank => GameRules.rankForLevel(level);
   int get xpToNext => GameRules.xpToNextLevel(level);
   double get levelProgress => (xp / xpToNext).clamp(0.0, 1.0);
@@ -602,6 +646,17 @@ class Player {
         'stepGoldClaimed': stepGoldClaimed,
         'restWeekKey': restWeekKey,
         'restDayKey': restDayKey,
+        'preWorkoutChecklist': preWorkoutChecklist,
+        'useLbs': useLbs,
+        'soundCues': soundCues,
+        'textScale': textScale,
+        'highContrast': highContrast,
+        'tutorialSeen': tutorialSeen,
+        'perks': perks,
+        'waterGoalMl': waterGoalMl,
+        'waterGoldKey': waterGoldKey,
+        'activePlanId': activePlanId,
+        'planDone': planDone,
       };
 
   factory Player.fromJson(Map<String, dynamic> j) {
@@ -660,6 +715,20 @@ class Player {
       stepGoldClaimed: j['stepGoldClaimed'] as int? ?? 0,
       restWeekKey: j['restWeekKey'] as String? ?? '',
       restDayKey: j['restDayKey'] as String? ?? '',
+      preWorkoutChecklist: j['preWorkoutChecklist'] as bool? ?? true,
+      useLbs: j['useLbs'] as bool? ?? false,
+      soundCues: j['soundCues'] as bool? ?? true,
+      textScale: (j['textScale'] as num?)?.toDouble() ?? 1.0,
+      highContrast: j['highContrast'] as bool? ?? false,
+      tutorialSeen: j['tutorialSeen'] as bool? ?? false,
+      perks: {
+        for (final e in ((j['perks'] as Map?) ?? const {}).entries)
+          e.key as String: (e.value as num).toInt(),
+      },
+      waterGoalMl: j['waterGoalMl'] as int? ?? 2000,
+      waterGoldKey: j['waterGoldKey'] as String? ?? '',
+      activePlanId: j['activePlanId'] as String? ?? '',
+      planDone: j['planDone'] as int? ?? 0,
     );
   }
 }
@@ -763,7 +832,15 @@ class AppState {
     this.boss,
     this.emergencyKey,
     this.nextAlertId = 1,
-  })  : today = today ?? [],
+    Map<String, List<LiftEntry>>? lifts,
+    List<Measurement>? measurements,
+    List<Routine>? routines,
+    this.waterKey = '',
+    this.waterMl = 0,
+  })  : lifts = lifts ?? {},
+        measurements = measurements ?? [],
+        routines = routines ?? [],
+        today = today ?? [],
         history = history ?? [],
         xpLog = xpLog ?? [],
         alerts = alerts ?? [];
@@ -788,6 +865,15 @@ class AppState {
   /// The day an emergency quest was last handled, so it spawns once a day.
   String? emergencyKey;
   int nextAlertId;
+
+  /// Logged sets of weighted exercises by exercise id (oldest first).
+  Map<String, List<LiftEntry>> lifts;
+  List<Measurement> measurements;
+  List<Routine> routines;
+
+  /// Water drunk today, and which day that count is for.
+  String waterKey;
+  int waterMl;
 
   int get unreadAlerts => alerts.where((a) => !a.read).length;
 
@@ -839,6 +925,11 @@ class AppState {
         boss: boss,
         emergencyKey: emergencyKey,
         nextAlertId: nextAlertId,
+        lifts: lifts,
+        measurements: measurements,
+        routines: routines,
+        waterKey: waterKey,
+        waterMl: waterMl,
       );
 
   Map<String, dynamic> toJson() => {
@@ -852,6 +943,13 @@ class AppState {
         'boss': boss?.toJson(),
         'emergencyKey': emergencyKey,
         'nextAlertId': nextAlertId,
+        'lifts': {
+          for (final e in lifts.entries) e.key: e.value.map((l) => l.toJson()).toList(),
+        },
+        'measurements': measurements.map((m) => m.toJson()).toList(),
+        'routines': routines.map((r) => r.toJson()).toList(),
+        'waterKey': waterKey,
+        'waterMl': waterMl,
       };
 
   factory AppState.fromJson(Map<String, dynamic> j) {
@@ -876,6 +974,23 @@ class AppState {
           : BossRaid.fromJson(Map<String, dynamic>.from(j['boss'] as Map)),
       emergencyKey: j['emergencyKey'] as String?,
       nextAlertId: j['nextAlertId'] as int? ?? 1,
+      lifts: {
+        for (final e in ((j['lifts'] as Map?) ?? const {}).entries)
+          e.key as String: [
+            for (final l in (e.value as List))
+              LiftEntry.fromJson(Map<String, dynamic>.from(l as Map)),
+          ],
+      },
+      measurements: [
+        for (final m in (j['measurements'] as List? ?? const []))
+          Measurement.fromJson(Map<String, dynamic>.from(m as Map)),
+      ],
+      routines: [
+        for (final r in (j['routines'] as List? ?? const []))
+          Routine.fromJson(Map<String, dynamic>.from(r as Map)),
+      ],
+      waterKey: j['waterKey'] as String? ?? '',
+      waterMl: j['waterMl'] as int? ?? 0,
     );
   }
 }

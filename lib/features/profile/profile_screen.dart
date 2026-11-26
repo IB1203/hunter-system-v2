@@ -8,6 +8,7 @@ import '../../core/widgets.dart';
 import '../../domain/models.dart';
 import '../../state/app_controller.dart';
 import '../../state/health_service.dart';
+import '../tutorial/tutorial_dialog.dart';
 import '../../state/notification_service.dart';
 
 class ProfileScreen extends ConsumerWidget {
@@ -339,8 +340,19 @@ class ProfileScreen extends ConsumerWidget {
                 ),
               );
               if (v != null) {
-                controller.updatePlayer((p) => p.equipment = v, affectsQuests: true);
+                final change = controller.setEquipment(v);
                 changed();
+                if (change.any && context.mounted) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(
+                      content: Text(
+                        change.questRebuilt
+                            ? 'Equipment saved. Today\'s quest now uses it.'
+                            : 'Equipment saved. New quests and exercises will use it.',
+                      ),
+                    ),
+                  );
+                }
               }
             },
           ),
@@ -394,6 +406,99 @@ class ProfileScreen extends ConsumerWidget {
                   ),
                   value: player.haptics,
                   onChanged: (v) => controller.updatePlayer((p) => p.haptics = v),
+                ),
+                const Divider(),
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: Text('Checklist before each quest', style: text.titleMedium),
+                  subtitle: Text(
+                    'Confirm your equipment and quick settings when you start.',
+                    style: text.bodySmall!.copyWith(color: Hx.textDim),
+                  ),
+                  value: player.preWorkoutChecklist,
+                  onChanged: (v) => controller.updatePlayer((p) => p.preWorkoutChecklist = v),
+                ),
+              ],
+            ),
+          ),
+          const SectionHeading('Comfort and accessibility'),
+          SystemPanel(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 2),
+            child: Column(
+              children: [
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: Text('Pounds instead of kilograms', style: text.titleMedium),
+                  subtitle: Text('How weights are shown and entered.',
+                      style: text.bodySmall!.copyWith(color: Hx.textDim)),
+                  value: player.useLbs,
+                  onChanged: (v) => controller.updatePlayer((p) => p.useLbs = v),
+                ),
+                const Divider(),
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: Text('Sound cues', style: text.titleMedium),
+                  subtitle: Text('A click for the last seconds of a timer and when a rest ends.',
+                      style: text.bodySmall!.copyWith(color: Hx.textDim)),
+                  value: player.soundCues,
+                  onChanged: (v) => controller.updatePlayer((p) => p.soundCues = v),
+                ),
+                const Divider(),
+                ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: Text('Text size', style: text.titleMedium),
+                  subtitle: Slider(
+                    min: 0.9,
+                    max: 1.5,
+                    divisions: 6,
+                    label: '${(player.textScale * 100).round()}%',
+                    value: player.textScale.clamp(0.9, 1.5),
+                    onChanged: (v) => controller.updatePlayer((p) => p.textScale = v),
+                  ),
+                  trailing: Text('${(player.textScale * 100).round()}%',
+                      style: text.titleSmall!.copyWith(color: Hx.mana)),
+                ),
+                const Divider(),
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: Text('High contrast', style: text.titleMedium),
+                  subtitle: Text('Solid dark panels for easier reading.',
+                      style: text.bodySmall!.copyWith(color: Hx.textDim)),
+                  value: player.highContrast,
+                  onChanged: (v) => controller.updatePlayer((p) => p.highContrast = v),
+                ),
+                const Divider(),
+                ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: Text('Daily water goal', style: text.titleMedium),
+                  subtitle: Text('${player.waterGoalMl} ml',
+                      style: text.bodySmall!.copyWith(color: Hx.textDim)),
+                  trailing: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      IconButton(
+                        tooltip: 'Less water goal',
+                        icon: const Icon(Icons.remove_circle_outline),
+                        onPressed: player.waterGoalMl <= 500
+                            ? null
+                            : () => controller.updatePlayer((p) => p.waterGoalMl -= 250),
+                      ),
+                      IconButton(
+                        tooltip: 'More water goal',
+                        icon: const Icon(Icons.add_circle_outline),
+                        onPressed: player.waterGoalMl >= 5000
+                            ? null
+                            : () => controller.updatePlayer((p) => p.waterGoalMl += 250),
+                      ),
+                    ],
+                  ),
+                ),
+                const Divider(),
+                ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: Text('Show the guide again', style: text.titleMedium),
+                  trailing: const Icon(Icons.help_outline, color: Hx.mana),
+                  onTap: () => showTutorial(context, ref),
                 ),
               ],
             ),
