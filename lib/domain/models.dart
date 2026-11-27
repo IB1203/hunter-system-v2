@@ -276,6 +276,8 @@ class Quest {
     this.goldEarned = 0,
     this.penalized = false,
     this.planId,
+    this.avgHr,
+    this.maxHr,
     List<String>? personalBests,
   }) : personalBests = personalBests ?? [];
 
@@ -304,6 +306,10 @@ class Quest {
 
   /// Set when this quest is a session of a multi-week plan.
   String? planId;
+
+  /// Heart rate recorded from a connected watch or sensor, if any.
+  int? avgHr;
+  int? maxHr;
 
   /// Exercise ids where the player beat a previous best during this quest.
   final List<String> personalBests;
@@ -348,6 +354,8 @@ class Quest {
         'goldEarned': goldEarned,
         'penalized': penalized,
         'planId': planId,
+        'avgHr': avgHr,
+        'maxHr': maxHr,
         'personalBests': personalBests,
       };
 
@@ -371,6 +379,8 @@ class Quest {
         goldEarned: j['goldEarned'] as int? ?? 0,
         penalized: j['penalized'] as bool? ?? false,
         planId: j['planId'] as String?,
+        avgHr: j['avgHr'] as int?,
+        maxHr: j['maxHr'] as int?,
         personalBests: List<String>.from(j['personalBests'] as List? ?? const []),
       );
 }
@@ -500,6 +510,10 @@ class Player {
     this.waterGoldKey = '',
     this.activePlanId = '',
     this.planDone = 0,
+    this.maxHr = 190,
+    this.hrDeviceId = '',
+    this.hrDeviceName = '',
+    this.animatedBackdrop = false,
   })  : attributes = attributes ?? {for (final a in Attribute.values) a: 0},
         achievements = achievements ?? {},
         records = records ?? {},
@@ -599,6 +613,14 @@ class Player {
   String activePlanId;
   int planDone;
 
+  /// Maximum heart rate for zones, and the Bluetooth sensor remembered.
+  int maxHr;
+  String hrDeviceId;
+  String hrDeviceName;
+
+  /// Let the background drift slowly. Off by default for smoothness.
+  bool animatedBackdrop;
+
   RankRule get rank => GameRules.rankForLevel(level);
   int get xpToNext => GameRules.xpToNextLevel(level);
   double get levelProgress => (xp / xpToNext).clamp(0.0, 1.0);
@@ -657,6 +679,10 @@ class Player {
         'waterGoldKey': waterGoldKey,
         'activePlanId': activePlanId,
         'planDone': planDone,
+        'maxHr': maxHr,
+        'hrDeviceId': hrDeviceId,
+        'hrDeviceName': hrDeviceName,
+        'animatedBackdrop': animatedBackdrop,
       };
 
   factory Player.fromJson(Map<String, dynamic> j) {
@@ -729,6 +755,10 @@ class Player {
       waterGoldKey: j['waterGoldKey'] as String? ?? '',
       activePlanId: j['activePlanId'] as String? ?? '',
       planDone: j['planDone'] as int? ?? 0,
+      maxHr: j['maxHr'] as int? ?? 190,
+      hrDeviceId: j['hrDeviceId'] as String? ?? '',
+      hrDeviceName: j['hrDeviceName'] as String? ?? '',
+      animatedBackdrop: j['animatedBackdrop'] as bool? ?? false,
     );
   }
 }

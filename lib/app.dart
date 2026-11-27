@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:ui' show ImageFilter;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -32,13 +31,14 @@ class HunterApp extends StatelessWidget {
           final on = ref.watch(appProvider.select((s) => s.player?.animations ?? true));
           final scale = ref.watch(appProvider.select((s) => s.player?.textScale ?? 1.0));
           final contrast = ref.watch(appProvider.select((s) => s.player?.highContrast ?? false));
+          final drift = ref.watch(appProvider.select((s) => s.player?.animatedBackdrop ?? false));
           return MediaQuery(
             data: MediaQuery.of(context).copyWith(textScaler: TextScaler.linear(scale)),
             child: A11yScope(
               highContrast: contrast,
               child: MotionScope(
                 enabled: on,
-                child: AuroraBackground(child: child ?? const SizedBox.shrink()),
+                child: AuroraBackground(animated: drift, child: child ?? const SizedBox.shrink()),
               ),
             ),
           );
@@ -81,6 +81,11 @@ class _RootState extends ConsumerState<_Root> with WidgetsBindingObserver {
     // A new day may have started while the app was in the background.
     if (state == AppLifecycleState.resumed) {
       ref.read(appProvider.notifier).tick();
+    } else if (state == AppLifecycleState.paused ||
+        state == AppLifecycleState.inactive ||
+        state == AppLifecycleState.detached) {
+      // Saves are batched, so write anything pending before the app sleeps.
+      ref.read(appProvider.notifier).flushSave();
     }
   }
 
@@ -142,14 +147,14 @@ class _ShellState extends ConsumerState<_Shell> with SingleTickerProviderStateMi
       body: _BannerHost(
         child: FadeTransition(
           opacity: CurvedAnimation(parent: _fade, curve: Curves.easeOut),
-          child: IndexedStack(
+          child: _LazyIndexedStack(
             index: tab,
-            children: const [
-              HomeScreen(),
-              QuestsScreen(),
-              LibraryScreen(),
-              ProgressScreen(),
-              ProfileScreen(),
+            builders: const [
+              HomeScreen.new,
+              QuestsScreen.new,
+              LibraryScreen.new,
+              ProgressScreen.new,
+              ProfileScreen.new,
             ],
           ),
         ),
@@ -159,6 +164,34 @@ class _ShellState extends ConsumerState<_Shell> with SingleTickerProviderStateMi
         urgentQuests: urgent,
         onSelected: (i) => ref.read(tabProvider.notifier).go(i),
       ),
+    );
+  }
+}
+
+/// Like IndexedStack, but a tab is only built the first time it is opened, so
+/// the app starts faster and hidden tabs do not do work.
+class _LazyIndexedStack extends StatefulWidget {
+  const _LazyIndexedStack({required this.index, required this.builders});
+
+  final int index;
+  final List<Widget Function()> builders;
+
+  @override
+  State<_LazyIndexedStack> createState() => _LazyIndexedStackState();
+}
+
+class _LazyIndexedStackState extends State<_LazyIndexedStack> {
+  late final List<bool> _built = List<bool>.filled(widget.builders.length, false);
+
+  @override
+  Widget build(BuildContext context) {
+    _built[widget.index] = true;
+    return IndexedStack(
+      index: widget.index,
+      children: [
+        for (var i = 0; i < widget.builders.length; i++)
+          _built[i] ? widget.builders[i]() : const SizedBox.shrink(),
+      ],
     );
   }
 }
@@ -278,11 +311,8 @@ class _HunterNavBar extends StatelessWidget {
       top: false,
       child: Padding(
         padding: const EdgeInsets.fromLTRB(16, 4, 16, 10),
-        child: ClipRRect(
-          borderRadius: radius,
-          child: animate
-              ? BackdropFilter(filter: ImageFilter.blur(sigmaX: 24, sigmaY: 24), child: pill)
-              : pill,
+        child: RepaintBoundary(
+          child: ClipRRect(borderRadius: radius, child: pill),
         ),
       ),
     );

@@ -411,11 +411,12 @@ class _FigurePainter extends CustomPainter {
     }
 
     final p = _pose();
+    // A wider, faint stroke under the limbs reads as a glow without the cost
+    // of a blur filter on every frame.
     final glow = Paint()
-      ..color = color.withValues(alpha: 0.35)
-      ..strokeWidth = 5.2 * s
-      ..strokeCap = StrokeCap.round
-      ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 6);
+      ..color = color.withValues(alpha: 0.18)
+      ..strokeWidth = 6.4 * s
+      ..strokeCap = StrokeCap.round;
     Paint line(double w, double alpha) => Paint()
       ..color = color.withValues(alpha: alpha)
       ..strokeWidth = w * s

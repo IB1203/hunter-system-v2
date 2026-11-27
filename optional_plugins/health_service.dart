@@ -1,14 +1,15 @@
 import 'dart:io' show Platform;
 
 import 'package:flutter/foundation.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:health/health.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../domain/engine.dart';
+import '../domain/heart.dart';
 
 /// Whether health data can be used on this phone.
 enum HealthStatus {
-  /// Web, desktop, or a phone where the health store cannot be reached.
+  /// Not available: web, desktop, or this build has no health plugin.
   unsupported,
 
   /// Android without the Health Connect app installed.
@@ -18,9 +19,14 @@ enum HealthStatus {
   ready,
 }
 
-/// Apple Health (iOS) and Health Connect (Android). Every call is wrapped so
-/// a missing app, a denied permission or an unsupported platform just returns
-/// "nothing" instead of breaking the app.
+/// Apple Health (iOS) and Health Connect (Android).
+///
+/// This default build has no native health plugin, so it runs on any Flutter
+/// install with no Android or iOS setup. To add health sync run:
+///
+///     dart run tool/enable_native_features.dart
+///
+/// which swaps in `optional_plugins/health_service.dart`.
 abstract class HealthService {
   Future<HealthStatus> status();
 
@@ -39,6 +45,12 @@ abstract class HealthService {
   });
 
   Future<void> installHealthConnect();
+
+  /// Last night's sleep in minutes, from the watch via the health store.
+  Future<int?> sleepMinutesLastNight();
+
+  /// The most recent resting heart rate from the watch.
+  Future<int?> restingHeartRate();
 }
 
 class NoopHealthService implements HealthService {
@@ -58,14 +70,28 @@ class NoopHealthService implements HealthService {
       false;
   @override
   Future<void> installHealthConnect() async {}
+  @override
+  Future<int?> sleepMinutesLastNight() async => null;
+  @override
+  Future<int?> restingHeartRate() async => null;
 }
 
 class PluginHealthService implements HealthService {
   final Health _health = Health();
   bool _configured = false;
 
-  static const _types = [HealthDataType.STEPS, HealthDataType.WORKOUT];
-  static const _access = [HealthDataAccess.READ, HealthDataAccess.READ_WRITE];
+  static const _types = [
+    HealthDataType.STEPS,
+    HealthDataType.WORKOUT,
+    HealthDataType.SLEEP_ASLEEP,
+    HealthDataType.RESTING_HEART_RATE,
+  ];
+  static const _access = [
+    HealthDataAccess.READ,
+    HealthDataAccess.READ_WRITE,
+    HealthDataAccess.READ,
+    HealthDataAccess.READ,
+  ];
 
   bool get _supported => !kIsWeb && (Platform.isAndroid || Platform.isIOS);
 
@@ -154,6 +180,50 @@ class PluginHealthService implements HealthService {
       debugPrint('Install prompt failed: $e');
     }
   }
+
+  @override
+  Future<int?> sleepMinutesLastNight() async {
+    if (await status() != HealthStatus.ready) return null;
+    try {
+      final now = DateTime.now();
+      // From 6 pm yesterday, which covers a night that started the evening before.
+      final start = DateTime(now.year, now.month, now.day).subtract(const Duration(hours: 6));
+      final points = await _health.getHealthDataFromTypes(
+        types: [HealthDataType.SLEEP_ASLEEP],
+        startTime: start,
+        endTime: now,
+      );
+      var total = 0.0;
+      for (final p in points) {
+        final v = p.value;
+        if (v is NumericHealthValue) total += v.numericValue.toDouble();
+      }
+      return total > 0 ? total.round() : null;
+    } catch (e) {
+      debugPrint('Reading sleep failed: $e');
+      return null;
+    }
+  }
+
+  @override
+  Future<int?> restingHeartRate() async {
+    if (await status() != HealthStatus.ready) return null;
+    try {
+      final now = DateTime.now();
+      final points = await _health.getHealthDataFromTypes(
+        types: [HealthDataType.RESTING_HEART_RATE],
+        startTime: now.subtract(const Duration(days: 3)),
+        endTime: now,
+      );
+      if (points.isEmpty) return null;
+      points.sort((a, b) => a.dateTo.compareTo(b.dateTo));
+      final v = points.last.value;
+      return v is NumericHealthValue ? v.numericValue.round() : null;
+    } catch (e) {
+      debugPrint('Reading resting heart rate failed: $e');
+      return null;
+    }
+  }
 }
 
 final healthServiceProvider = Provider<HealthService>((ref) => PluginHealthService());
@@ -166,4 +236,14 @@ class HealthSteps extends Notifier<int?> {
   int? build() => null;
 
   void set(int? steps) => state = steps;
+}
+
+/// What the watch has reported to the phone's health store, or null.
+final watchSnapshotProvider = NotifierProvider<WatchSnapshotNotifier, WatchSnapshot?>(WatchSnapshotNotifier.new);
+
+class WatchSnapshotNotifier extends Notifier<WatchSnapshot?> {
+  @override
+  WatchSnapshot? build() => null;
+
+  void set(WatchSnapshot? snapshot) => state = snapshot;
 }

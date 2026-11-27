@@ -15,7 +15,7 @@ class MotionScope extends InheritedWidget {
   /// "reduce motion" setting off).
   static bool of(BuildContext context) {
     final scope = context.dependOnInheritedWidgetOfExactType<MotionScope>();
-    final system = MediaQuery.maybeOf(context)?.disableAnimations ?? false;
+    final system = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
     return (scope?.enabled ?? true) && !system;
   }
 
@@ -87,7 +87,10 @@ class _DelayedState extends State<_Delayed> {
   @override
   void initState() {
     super.initState();
-    Future<void>.delayed(widget.delay, () {
+    final delay = widget.delay > const Duration(milliseconds: 400)
+        ? const Duration(milliseconds: 400)
+        : widget.delay;
+    Future<void>.delayed(delay, () {
       if (mounted) setState(() => _started = true);
     });
   }
@@ -150,6 +153,8 @@ class PulseGlow extends StatefulWidget {
 class _PulseGlowState extends State<PulseGlow> with SingleTickerProviderStateMixin {
   late final AnimationController _c =
       AnimationController(vsync: this, duration: widget.period);
+  late final Animation<double> _fade =
+      Tween<double>(begin: 0.45, end: 1.0).animate(CurvedAnimation(parent: _c, curve: Curves.easeInOut));
   bool _running = false;
 
   @override
@@ -173,24 +178,33 @@ class _PulseGlowState extends State<PulseGlow> with SingleTickerProviderStateMix
 
   @override
   Widget build(BuildContext context) {
-    return AnimatedBuilder(
-      animation: _c,
-      builder: (context, child) {
-        final t = Curves.easeInOut.transform(_c.value);
-        return DecoratedBox(
-          decoration: BoxDecoration(
-            boxShadow: [
-              BoxShadow(
-                color: widget.color.withValues(alpha: 0.10 + 0.22 * t),
-                blurRadius: widget.radius * (0.7 + 0.5 * t),
-                spreadRadius: 1 + 2 * t,
+    // The blurred shadow is painted once and cached; only its opacity changes
+    // each frame, which is cheap. (Animating the blur itself is not.)
+    return Stack(
+      clipBehavior: Clip.none,
+      children: [
+        Positioned.fill(
+          child: IgnorePointer(
+            child: RepaintBoundary(
+              child: FadeTransition(
+                opacity: _fade,
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    boxShadow: [
+                      BoxShadow(
+                        color: widget.color.withValues(alpha: 0.28),
+                        blurRadius: widget.radius,
+                        spreadRadius: 2,
+                      ),
+                    ],
+                  ),
+                ),
               ),
-            ],
+            ),
           ),
-          child: child,
-        );
-      },
-      child: widget.child,
+        ),
+        widget.child,
+      ],
     );
   }
 }
@@ -258,9 +272,13 @@ class HunterPageTransitions extends PageTransitionsBuilder {
 
 /// The animated glass backdrop (soft drifting colour). Sits once at the root.
 class AuroraBackground extends StatefulWidget {
-  const AuroraBackground({super.key, required this.child});
+  const AuroraBackground({super.key, required this.child, this.animated = false});
 
   final Widget child;
+
+  /// Drift slowly. Off by default: a still backdrop is painted once and then
+  /// costs nothing, which keeps scrolling smooth on every phone.
+  final bool animated;
 
   @override
   State<AuroraBackground> createState() => _AuroraBackgroundState();
@@ -275,7 +293,7 @@ class _AuroraBackgroundState extends State<AuroraBackground>
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    final animate = MotionScope.of(context);
+    final animate = MotionScope.of(context) && widget.animated;
     if (animate && !_running) {
       _c.repeat();
       _running = true;
@@ -283,6 +301,12 @@ class _AuroraBackgroundState extends State<AuroraBackground>
       _c.stop();
       _running = false;
     }
+  }
+
+  @override
+  void didUpdateWidget(AuroraBackground old) {
+    super.didUpdateWidget(old);
+    if (old.animated != widget.animated) didChangeDependencies();
   }
 
   @override
@@ -297,10 +321,12 @@ class _AuroraBackgroundState extends State<AuroraBackground>
       fit: StackFit.expand,
       children: [
         RepaintBoundary(
-          child: AnimatedBuilder(
-            animation: _c,
-            builder: (context, _) => CustomPaint(painter: GlassBackdropPainter(_c.value)),
-          ),
+          child: widget.animated
+              ? AnimatedBuilder(
+                  animation: _c,
+                  builder: (context, _) => CustomPaint(painter: GlassBackdropPainter(_c.value)),
+                )
+              : const CustomPaint(painter: GlassBackdropPainter(0)),
         ),
         widget.child,
       ],

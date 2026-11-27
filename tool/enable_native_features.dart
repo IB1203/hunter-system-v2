@@ -1,4 +1,5 @@
-// Turns on phone notifications and Apple Health / Health Connect sync.
+// Turns on phone notifications, Apple Health / Health Connect sync (including
+// watch sleep and resting heart rate) and live Bluetooth heart rate.
 //
 //   dart run tool/enable_native_features.dart
 //
@@ -29,9 +30,21 @@ Future<void> main() async {
   }
 
   // Add the plugins first so a version problem stops us before any file moves.
-  await run(['pub', 'add', 'flutter_local_notifications', 'timezone', 'health']);
+  await run([
+    'pub',
+    'add',
+    'flutter_local_notifications',
+    'timezone',
+    'health',
+    'flutter_reactive_ble',
+    'permission_handler',
+  ]);
 
-  for (final name in ['notification_service.dart', 'health_service.dart']) {
+  for (final name in [
+    'notification_service.dart',
+    'health_service.dart',
+    'heart_rate_service.dart',
+  ]) {
     File('${root.path}/optional_plugins/$name')
         .copySync('${root.path}/lib/state/$name');
     stdout.writeln('Enabled lib/state/$name');
@@ -39,5 +52,5 @@ Future<void> main() async {
 
   await run(['pub', 'get']);
   stdout.writeln('\nDone. Now apply the Android/iOS settings in '
-      'NOTIFICATIONS.md and HEALTH_SETUP.md, then run the app.');
+      'NOTIFICATIONS.md, HEALTH_SETUP.md and WATCH_SETUP.md, then run the app.');
 }

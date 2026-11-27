@@ -71,6 +71,7 @@ Built and working together:
 | System inbox | Every quest, penalty, reward and boss event is logged, with slide-in banners for urgent ones |
 | Health sync | Optional: saves finished quests to Apple Health / Health Connect as workouts and reads steps (1 gold per 1,000, max 10 a day). See HEALTH_SETUP.md |
 | Equipment checklist | Starting any quest opens a "Before you start" popup: tick the equipment you have today, see which exercises use it, and flip quick settings (vibration, animations, show this popup). New gear refreshes an untouched daily quest and unlocks more exercises; unticking gear swaps exercises that need it. Turn the popup off in Profile |
+| Smartwatch support | Works with any watch that syncs to Apple Health or Health Connect (steps, sleep, resting heart rate, workouts written back), plus live Bluetooth heart rate with zones from straps and watches that share heart rate. Home shows last night's sleep and nudges a check-in after a short night. See WATCH_SETUP.md |
 | Lift logging | Weighted exercises (barbell, dumbbell, kettlebell, cables, machines) get a weight stepper in the workout. Sets are saved, the next weight is suggested when you hit every rep, and new personal records are flagged. kg or lb |
 | History | Calendar heatmap of the last 16 weeks, this week vs last week, per-lift charts and body measurements (History on Home) |
 | My routines | Build your own workouts (exercises, sets, reps) and run them like gates |
@@ -80,6 +81,7 @@ Built and working together:
 | Accessibility | Text size (90 to 150 percent), high-contrast panels, sound cues, a first-run guide you can replay |
 | Backup | Copy your whole save as one text code and restore it on another phone or after reinstalling (Profile -> Backup). The code is checksummed so a damaged copy is refused instead of wiping your progress |
 | Notifications | Phone notifications for the daily reminder, streak at risk, emergency quests, boss escape, penalties and comebacks. See NOTIFICATIONS.md |
+| Performance | The glass panels use a translucent fill with no live blur, tabs are built only when first opened, saves are batched, exercise thumbnails are still images and only the detail and workout screens animate the figure. The moving background is off by default (Profile -> Comfort). If a very old phone still feels slow, also turn off "Reward animations" |
 | Glass look | Frosted-glass panels, buttons, chips, tags and nav bar over a warm brown, amber and peach backdrop of soft, slowly drifting light, with cream and peach tiles, pill tabs, orange switches and a floating glass nav pill. Each panel blurs what is behind it and has a light-catching edge. Turning off animations (or the phone's reduce-motion) also turns off the live blur, which helps older phones |
 | App icon | A frosted-glass hexagon with a glowing double chevron on warm amber, in every Android (including adaptive) and iOS size. Install with `dart run tool/apply_app_icon.dart` |
 | Motion | Animated aurora background, staggered entrances, count-ups, glowing emblem, page transitions, ring timers, celebration sparks. All off with one switch or the phone's reduce-motion setting |
@@ -169,6 +171,6 @@ Gym and extra-equipment exercises live in `tools/gym_spec.py` (one line each). A
 
 - **Cloud sync and friends / co-op raids:** needs a backend (Firebase, Supabase or your own server) and sign-in.
 - **Camera rep counting:** needs a camera and pose-detection plugin, which is native code.
-- **Home-screen widget and watch app:** native Android/iOS/watchOS code.
+- **An app that runs on the watch itself (Wear OS / watchOS) and a home-screen widget:** native code. Watches connect through health data and Bluetooth heart rate instead.
 - **Spoken coaching:** needs a text-to-speech plugin. Sound cues use the built-in system click instead.
 - **Real exercise videos and extra languages:** need video assets and translations.

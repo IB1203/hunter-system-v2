@@ -5,6 +5,7 @@ import 'package:hunter_system/core/game_rules.dart';
 import 'package:hunter_system/domain/backup.dart';
 import 'package:hunter_system/domain/engine.dart';
 import 'package:hunter_system/domain/extras.dart';
+import 'package:hunter_system/domain/heart.dart';
 import 'package:hunter_system/domain/tracking_models.dart';
 import 'package:hunter_system/domain/exercise_catalog.dart';
 import 'package:hunter_system/domain/models.dart';
@@ -1218,6 +1219,68 @@ void main() {
       expect(back.player!.textScale, 1.3);
       expect(back.player!.highContrast, isTrue);
       expect(back.player!.soundCues, isTrue);
+    });
+  });
+
+  group('Heart rate', () {
+    test('parses the standard Bluetooth packet in 8-bit and 16-bit form', () {
+      expect(HeartRate.parseMeasurement([0x00, 72]), 72);
+      expect(HeartRate.parseMeasurement([0x01, 0x2C, 0x01]), isNull); // 300 bpm is implausible
+      expect(HeartRate.parseMeasurement([0x01, 0x96, 0x00]), 150);
+      expect(HeartRate.parseMeasurement([0x10, 61, 0x10, 0x03]), 61); // extra fields ignored
+    });
+
+    test('rejects empty, short and impossible packets', () {
+      expect(HeartRate.parseMeasurement([]), isNull);
+      expect(HeartRate.parseMeasurement([0x00]), isNull);
+      expect(HeartRate.parseMeasurement([0x01, 0x70]), isNull);
+      expect(HeartRate.parseMeasurement([0x00, 0]), isNull);
+      expect(HeartRate.parseMeasurement([0x00, 255]), isNull);
+    });
+
+    test('zones follow the share of max heart rate', () {
+      expect(HeartRate.zoneFor(100, 200), 1);
+      expect(HeartRate.zoneFor(130, 200), 2);
+      expect(HeartRate.zoneFor(150, 200), 3);
+      expect(HeartRate.zoneFor(170, 200), 4);
+      expect(HeartRate.zoneFor(190, 200), 5);
+      expect(HeartRate.zoneFor(0, 200), 0);
+      expect(HeartRate.estimateMaxHr(30), 190);
+      expect(HeartRate.estimateMaxHr(5), 215);
+      expect(HeartRate.estimateMaxHr(120), 120);
+    });
+
+    test('summaries need enough readings and report time in each zone', () {
+      expect(HeartRate.summarize([100, 110], 190), isNull);
+      final readings = [for (var i = 0; i < 20; i++) 100 + i * 5];
+      final s = HeartRate.summarize(readings, 190)!;
+      expect(s.min, 100);
+      expect(s.max, 195);
+      expect(s.avg, 148);
+      expect(s.samples, 20);
+      expect(s.secondsInZone.values.fold<int>(0, (a, b) => a + b), 20);
+      expect(HeartRate.summarize([for (var i = 0; i < 12; i++) 400], 190), isNull);
+    });
+
+    test('sleep notes and formatting', () {
+      expect(HeartRate.sleepNote(480), SleepNote.good);
+      expect(HeartRate.sleepNote(390), SleepNote.okay);
+      expect(HeartRate.sleepNote(300), SleepNote.short);
+      expect(HeartRate.formatSleep(395), '6 h 35 min');
+    });
+
+    test('heart data and the paired sensor survive a save', () {
+      final s = freshState();
+      s.player!.maxHr = 180;
+      s.player!.hrDeviceId = 'AA:BB';
+      s.player!.hrDeviceName = 'My watch';
+      s.dailyQuest!.avgHr = 120;
+      s.dailyQuest!.maxHr = 160;
+      final back = AppState.fromJson(jsonDecode(jsonEncode(s.toJson())) as Map<String, dynamic>);
+      expect(back.player!.maxHr, 180);
+      expect(back.player!.hrDeviceName, 'My watch');
+      expect(back.dailyQuest!.avgHr, 120);
+      expect(back.dailyQuest!.maxHr, 160);
     });
   });
 }

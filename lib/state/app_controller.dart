@@ -8,6 +8,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../domain/backup.dart';
 import '../domain/engine.dart';
 import '../domain/extras.dart';
+import '../domain/heart.dart';
 import '../domain/tracking_models.dart';
 import '../domain/models.dart';
 import '../domain/notification_planner.dart';
@@ -119,7 +120,22 @@ class AppController extends Notifier<AppState> {
     }
   }
 
-  Future<void> _save() async {
+  Timer? _saveTimer;
+  bool _savePending = false;
+
+  /// Saves shortly after the last change. Writing the whole save on every tap
+  /// is slow, so rapid changes (a set, a glass of water) are batched.
+  void _save() {
+    _savePending = true;
+    _saveTimer?.cancel();
+    _saveTimer = Timer(const Duration(milliseconds: 600), flushSave);
+  }
+
+  /// Writes any pending change now. Called when the app goes to the background.
+  Future<void> flushSave() async {
+    _saveTimer?.cancel();
+    if (!_savePending) return;
+    _savePending = false;
     try {
       await _store.write(jsonEncode(state.toJson()));
     } catch (e) {
@@ -382,12 +398,45 @@ class AppController extends Notifier<AppState> {
       return;
     }
     _lastStepSync = now;
+    _refreshWatch();
     final steps = await ref.read(healthServiceProvider).todaySteps();
     ref.read(healthStepsProvider.notifier).set(steps);
     if (steps == null) return;
     if (Engine.claimStepGold(state, todayKey(), steps, at: now.toIso8601String()) > 0) {
       _commit();
     }
+  }
+
+  /// Reads last night's sleep and resting heart rate from the watch's data.
+  Future<void> _refreshWatch() async {
+    try {
+      final health = ref.read(healthServiceProvider);
+      final sleep = await health.sleepMinutesLastNight();
+      final resting = await health.restingHeartRate();
+      final snapshot = WatchSnapshot(sleepMinutes: sleep, restingHr: resting);
+      ref.read(watchSnapshotProvider.notifier).set(snapshot.hasAny ? snapshot : null);
+    } catch (e) {
+      debugPrint('Watch data not read: $e');
+    }
+  }
+
+  /// Saves the heart rate recorded during a quest.
+  void saveHeart(Quest quest, List<int> samples) {
+    final p = state.player;
+    if (p == null) return;
+    final summary = HeartRate.summarize(samples, p.maxHr);
+    if (summary == null) return;
+    quest.avgHr = summary.avg;
+    quest.maxHr = summary.max;
+    _commit();
+  }
+
+  /// Remembers (or forgets, with an empty id) the Bluetooth heart-rate sensor.
+  void setHeartDevice(String id, String name) {
+    updatePlayer((p) {
+      p.hrDeviceId = id;
+      p.hrDeviceName = name;
+    });
   }
 
   /// Turns sync on (asking the phone for permission) or off.

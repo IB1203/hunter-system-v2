@@ -11,7 +11,9 @@ import '../../core/widgets.dart';
 import '../../domain/exercise_catalog.dart';
 import '../../domain/extras.dart';
 import '../../domain/models.dart';
+import '../../domain/heart.dart';
 import '../../state/app_controller.dart';
+import '../../state/heart_rate_service.dart';
 import '../quests/quest_card.dart';
 import '../quests/quest_sheets.dart';
 import 'workout_summary_screen.dart';
@@ -48,6 +50,13 @@ class _WorkoutScreenState extends ConsumerState<WorkoutScreen> {
     final q = _quest;
     if (q != null) _loadTask(q, _firstOpen(q));
     _ticker = Timer.periodic(const Duration(seconds: 1), (_) => _tick());
+    // Record heart rate from a paired watch or sensor while working out.
+    Future.microtask(() {
+      if (!mounted) return;
+      final live = ref.read(liveHeartProvider.notifier);
+      live.startRecording();
+      live.reconnectSaved();
+    });
   }
 
   @override
@@ -154,6 +163,28 @@ class _WorkoutScreenState extends ConsumerState<WorkoutScreen> {
     });
   }
 
+  /// Live heart rate from a paired watch or sensor, with its zone.
+  Widget _heartChip(TextTheme text) {
+    final live = ref.watch(liveHeartProvider);
+    final maxHr = ref.watch(appProvider.select((s) => s.player?.maxHr ?? HeartRate.defaultMaxHr));
+    if (live.link == HeartLink.off) return const SizedBox.shrink();
+    if (live.link == HeartLink.connecting || live.bpm == null) {
+      return Padding(
+        padding: const EdgeInsets.only(bottom: 8),
+        child: Tag('Connecting to ${live.name.isEmpty ? 'sensor' : live.name}', icon: Icons.bluetooth_searching),
+      );
+    }
+    final zone = HeartRate.zoneFor(live.bpm!, maxHr);
+    const colors = [Hx.textDim, Hx.vital, Hx.vital, Hx.gold, Hx.mana, Hx.alert];
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: Semantics(
+        label: 'Heart rate ${live.bpm} beats per minute, ${HeartRate.zoneName(zone)}',
+        child: Tag('${live.bpm} bpm  ${HeartRate.zoneName(zone)}', color: colors[zone], icon: Icons.favorite),
+      ),
+    );
+  }
+
   Widget _weightRow(Exercise e, TextTheme text) {
     final lbs = ref.watch(appProvider.select((s) => s.player?.useLbs ?? false));
     final history = ref.read(appProvider).lifts[e.id];
@@ -229,7 +260,9 @@ class _WorkoutScreenState extends ConsumerState<WorkoutScreen> {
   void _finish() {
     final q = _quest;
     if (q == null) return;
+    final heartSamples = ref.read(liveHeartProvider.notifier).stopRecording();
     final result = ref.read(appProvider.notifier).finishQuest(q);
+    if (result != null) ref.read(appProvider.notifier).saveHeart(q, heartSamples);
     if (!mounted) return;
     if (result == null) {
       Navigator.of(context).pop();
@@ -415,6 +448,7 @@ class _WorkoutScreenState extends ConsumerState<WorkoutScreen> {
           const SizedBox(height: 6),
           Text(e.name, style: text.displaySmall, textAlign: TextAlign.center),
           const SizedBox(height: 10),
+          _heartChip(text),
           Wrap(
             alignment: WrapAlignment.center,
             spacing: 8,

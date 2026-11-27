@@ -162,6 +162,7 @@ Future<void> _showGate(
                         exercise: ExerciseCatalog.byId(t.exerciseId),
                         size: 56,
                         framed: true,
+                        playing: false,
                       ),
                       const SizedBox(width: 12),
                       Expanded(

@@ -103,6 +103,10 @@ class WorkoutSummaryScreen extends ConsumerWidget {
                     spacing: 8,
                     runSpacing: 6,
                     children: [
+                      if (quest.avgHr != null)
+                        Tag('Avg ${quest.avgHr} bpm', color: Hx.alert, icon: Icons.favorite),
+                      if (quest.maxHr != null)
+                        Tag('Peak ${quest.maxHr} bpm', color: Hx.alert, icon: Icons.monitor_heart_outlined),
                       if (result.goldEarned > 0)
                         Tag('+${result.goldEarned} gold', color: Hx.gold, icon: Icons.toll),
                       if (result.shieldEarned)

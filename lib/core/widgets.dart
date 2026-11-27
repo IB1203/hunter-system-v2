@@ -1,7 +1,5 @@
 import 'dart:math' as math;
 
-import 'dart:ui' show ImageFilter;
-
 import 'package:flutter/material.dart';
 
 import '../domain/models.dart';
@@ -71,15 +69,9 @@ class SystemPanel extends StatelessWidget {
       foregroundPainter: _GlassEdgePainter(plain ? Colors.white : accent, 22),
       child: pane,
     );
-    pane = ClipRRect(
-      borderRadius: radius,
-      child: blur
-          ? BackdropFilter(
-              filter: ImageFilter.blur(sigmaX: 22, sigmaY: 22),
-              child: pane,
-            )
-          : pane,
-    );
+    // No live blur: the backdrop behind is already soft, so blurring it again
+    // looks the same but costs a lot of frame time when scrolling.
+    pane = ClipRRect(borderRadius: radius, child: pane);
     final panel = glow
         ? DecoratedBox(
             decoration: BoxDecoration(
@@ -89,7 +81,9 @@ class SystemPanel extends StatelessWidget {
             child: pane,
           )
         : pane;
-    return onTap == null ? panel : Pressable(onTap: onTap, child: panel);
+    return RepaintBoundary(
+      child: onTap == null ? panel : Pressable(onTap: onTap, child: panel),
+    );
   }
 }
 

@@ -11,6 +11,7 @@ import '../../domain/exercise_catalog.dart';
 import '../../domain/models.dart';
 import '../../domain/programs.dart';
 import '../../state/app_controller.dart';
+import '../../domain/heart.dart';
 import '../../state/health_service.dart';
 import '../boss/boss_card.dart';
 import '../gates/gates_screen.dart';
@@ -43,6 +44,7 @@ class HomeScreen extends ConsumerWidget {
     final state = ref.watch(appProvider);
     final player = state.player!;
     final steps = ref.watch(healthStepsProvider);
+    final watch = ref.watch(watchSnapshotProvider);
     final text = Theme.of(context).textTheme;
     final today = todayKey();
     final week = Engine.weekStats(state, today);
@@ -116,6 +118,10 @@ class HomeScreen extends ConsumerWidget {
           if (player.healthSync && steps != null) ...[
             const SizedBox(height: 8),
             stagger(_StepsCard(steps: steps, player: player)),
+          ],
+          if (watch != null && player.healthSync) ...[
+            const SizedBox(height: 8),
+            stagger(_WatchCard(snapshot: watch, hasCheckIn: readiness != null)),
           ],
           const SizedBox(height: 8),
           stagger(_WaterCard(ml: Extras.waterToday(state, today), goal: player.waterGoalMl)),
@@ -950,6 +956,53 @@ class _WaterCard extends ConsumerWidget {
                 ? 'Goal reached. Nice.'
                 : '+${Extras.waterGold} gold when you reach your daily goal.',
             style: text.bodySmall!.copyWith(color: Hx.textDim),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Last night's sleep and resting heart rate from the watch, with a nudge to
+/// check in after a short night.
+class _WatchCard extends StatelessWidget {
+  const _WatchCard({required this.snapshot, required this.hasCheckIn});
+
+  final WatchSnapshot snapshot;
+  final bool hasCheckIn;
+
+  @override
+  Widget build(BuildContext context) {
+    final text = Theme.of(context).textTheme;
+    final sleep = snapshot.sleepMinutes;
+    final note = sleep == null ? null : HeartRate.sleepNote(sleep);
+    return SystemPanel(
+      accent: note == SleepNote.short ? Hx.alert : Hx.line,
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+      onTap: note == SleepNote.short && !hasCheckIn ? () => showReadinessSheet(context) : null,
+      child: Row(
+        children: [
+          const Icon(Icons.watch_outlined, color: Hx.mana),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text('From your watch', style: text.titleSmall),
+                Text(
+                  [
+                    if (sleep != null) 'Slept ${HeartRate.formatSleep(sleep)}',
+                    if (snapshot.restingHr != null) 'Resting ${snapshot.restingHr} bpm',
+                  ].join('  |  '),
+                  style: text.bodySmall!.copyWith(color: Hx.textDim),
+                ),
+                if (note == SleepNote.short && !hasCheckIn)
+                  Text(
+                    'Short night. Tap to check in so the System can lighten today.',
+                    style: text.bodySmall!.copyWith(color: Hx.alert),
+                  ),
+              ],
+            ),
           ),
         ],
       ),

@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/exercise_figure.dart';
-import '../../core/motion.dart';
 import '../../core/theme.dart';
 import '../../core/widgets.dart';
 import '../../domain/exercise_catalog.dart';
@@ -122,10 +121,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                       }
                       final e = results[i - 1];
                       final best = player?.records[e.id];
-                      return FadeSlideIn(
-                       offset: const Offset(0, 10),
-                       duration: const Duration(milliseconds: 300),
-                       child: Padding(
+                      return Padding(
                         padding: const EdgeInsets.only(bottom: 8),
                         child: SystemPanel(
                           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
@@ -136,7 +132,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                           ),
                           child: Row(
                             children: [
-                              ExerciseFigure(exercise: e, size: 64),
+                              ExerciseFigure(exercise: e, size: 64, playing: false),
                               const SizedBox(width: 12),
                               Expanded(
                                 child: Column(
@@ -162,7 +158,6 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                             ],
                           ),
                         ),
-                       ),
                       );
                     },
                   ),

@@ -9,6 +9,7 @@ import '../../domain/models.dart';
 import '../../state/app_controller.dart';
 import '../../state/health_service.dart';
 import '../tutorial/tutorial_dialog.dart';
+import 'watch_section.dart';
 import '../../state/notification_service.dart';
 
 class ProfileScreen extends ConsumerWidget {
@@ -428,6 +429,15 @@ class ProfileScreen extends ConsumerWidget {
               children: [
                 SwitchListTile(
                   contentPadding: EdgeInsets.zero,
+                  title: Text('Moving background', style: text.titleMedium),
+                  subtitle: Text('The backdrop slowly drifts. Off is smoother and saves battery.',
+                      style: text.bodySmall!.copyWith(color: Hx.textDim)),
+                  value: player.animatedBackdrop,
+                  onChanged: (v) => controller.updatePlayer((p) => p.animatedBackdrop = v),
+                ),
+                const Divider(),
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
                   title: Text('Pounds instead of kilograms', style: text.titleMedium),
                   subtitle: Text('How weights are shown and entered.',
                       style: text.bodySmall!.copyWith(color: Hx.textDim)),
@@ -538,6 +548,7 @@ class ProfileScreen extends ConsumerWidget {
               ],
             ),
           ),
+          const WatchSection(),
           const SectionHeading('Health sync'),
           SystemPanel(
             padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 2),
