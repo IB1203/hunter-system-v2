@@ -12,6 +12,13 @@ dependencies:
     sdk: flutter
   flutter_riverpod: ^2.6.1
   shared_preferences: ^2.3.0
+  # Phone notifications, smartwatch / health data, and Bluetooth heart rate.
+  # Ranges, not pins: pub picks the newest versions your Flutter supports.
+  flutter_local_notifications: ">=20.1.0 <24.0.0"
+  timezone: ">=0.10.0 <0.12.0"
+  health: ">=13.3.2 <15.0.0"
+  flutter_reactive_ble: ^5.4.0
+  permission_handler: ">=12.0.0 <14.0.0"
 
 dev_dependencies:
   flutter_test:

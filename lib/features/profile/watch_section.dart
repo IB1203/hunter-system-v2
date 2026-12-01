@@ -25,7 +25,7 @@ class WatchSection extends ConsumerWidget {
     final paired = player.hrDeviceId.isNotEmpty;
 
     String status() {
-      if (!service.isAvailable) return 'Bluetooth is not enabled in this build.';
+      if (!service.isAvailable) return 'Bluetooth is not available on this device.';
       if (live.link == HeartLink.live) return 'Connected to ${live.name}: ${live.bpm} bpm';
       if (live.link == HeartLink.connecting) return 'Connecting to ${live.name}...';
       if (live.error != null) return live.error!;

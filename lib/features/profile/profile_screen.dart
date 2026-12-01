@@ -578,7 +578,7 @@ class ProfileScreen extends ConsumerWidget {
                       status == HealthStatus.needsInstall
                           ? 'Install Health Connect, then switch this on again.'
                           : status == HealthStatus.unsupported
-                              ? 'Health sync is not enabled in this build. See HEALTH_SETUP.md.'
+                              ? 'Health data is not available on this device.'
                               : 'Access was not granted. You can allow it in your phone settings.',
                     ),
                   ));
@@ -604,7 +604,7 @@ class ProfileScreen extends ConsumerWidget {
                       ScaffoldMessenger.of(context).showSnackBar(
                         const SnackBar(
                           content: Text(
-                            'Phone notifications are not enabled in this build. Messages still arrive in the System inbox. See NOTIFICATIONS.md.',
+                            'Phone notifications are not available on this device. Messages still arrive in the System inbox.',
                           ),
                         ),
                       );

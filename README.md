@@ -1,33 +1,18 @@
 # Hunter System
 
-## Quick start (3 commands)
+## Quick start
 
-You need Flutter 3.27 or newer (`flutter --version`). From this folder:
+You need Flutter installed (`flutter --version`). The Android project, icon,
+permissions and all plugins (notifications, Health Connect, Bluetooth heart
+rate) are already set up. From this folder:
 
 ```bash
-flutter create . --platforms=android,ios   # once: generates the android/ and ios/ folders
 flutter pub get
-dart run tool/apply_app_icon.dart          # installs the app icon (optional)
 flutter run
 ```
 
-That is all. The default build has no native plugins beyond `shared_preferences`,
-so it needs no Android or iOS configuration. Phone notifications and Apple
-Health / Health Connect sync are optional: when you want them run
-`dart run tool/enable_native_features.dart` and follow `NOTIFICATIONS.md` and
-`HEALTH_SETUP.md`. Until then the System inbox and in-app banners work as
-normal, and the Profile switches explain that those two are not enabled.
-
-If something fails, copy the first red error line and send it over.
-
-
-A fitness RPG for Android and iOS, built with Flutter. Real training earns XP,
-levels and hunter rank. The System hands you a daily quest sized to your time,
-equipment and how you feel, guides you through it set by set, and pays you for
-the work you actually do.
-
-This is the playable core of the product described in the planning documents,
-not all 60 modules. See "What is and isn't built" below.
+See `SETUP.md` for first-run tips, smartwatches and iPhone. If something fails,
+copy the first red error line and send it over.
 
 ## Run it
 
@@ -69,9 +54,9 @@ Built and working together:
 | Gates | 23 ready-made workouts (home, plus gym gates that unlock with the equipment you pick) (HIIT, floor core, glutes, bodyweight total, stretching, dumbbells, wind-down) that unlock after the daily quest |
 | Gold and Armory | Gold from quests; spend it on Streak Shields and XP boosts |
 | System inbox | Every quest, penalty, reward and boss event is logged, with slide-in banners for urgent ones |
-| Health sync | Optional: saves finished quests to Apple Health / Health Connect as workouts and reads steps (1 gold per 1,000, max 10 a day). See HEALTH_SETUP.md |
+| Health sync | Optional: saves finished quests to Apple Health / Health Connect as workouts and reads steps (1 gold per 1,000, max 10 a day). See SETUP.md |
 | Equipment checklist | Starting any quest opens a "Before you start" popup: tick the equipment you have today, see which exercises use it, and flip quick settings (vibration, animations, show this popup). New gear refreshes an untouched daily quest and unlocks more exercises; unticking gear swaps exercises that need it. Turn the popup off in Profile |
-| Smartwatch support | Works with any watch that syncs to Apple Health or Health Connect (steps, sleep, resting heart rate, workouts written back), plus live Bluetooth heart rate with zones from straps and watches that share heart rate. Home shows last night's sleep and nudges a check-in after a short night. See WATCH_SETUP.md |
+| Smartwatch support | Works with any watch that syncs to Apple Health or Health Connect (steps, sleep, resting heart rate, workouts written back), plus live Bluetooth heart rate with zones from straps and watches that share heart rate. Home shows last night's sleep and nudges a check-in after a short night. See SETUP.md |
 | Lift logging | Weighted exercises (barbell, dumbbell, kettlebell, cables, machines) get a weight stepper in the workout. Sets are saved, the next weight is suggested when you hit every rep, and new personal records are flagged. kg or lb |
 | History | Calendar heatmap of the last 16 weeks, this week vs last week, per-lift charts and body measurements (History on Home) |
 | My routines | Build your own workouts (exercises, sets, reps) and run them like gates |
@@ -80,7 +65,7 @@ Built and working together:
 | Water | Daily water tracker with a gold reward for reaching your goal |
 | Accessibility | Text size (90 to 150 percent), high-contrast panels, sound cues, a first-run guide you can replay |
 | Backup | Copy your whole save as one text code and restore it on another phone or after reinstalling (Profile -> Backup). The code is checksummed so a damaged copy is refused instead of wiping your progress |
-| Notifications | Phone notifications for the daily reminder, streak at risk, emergency quests, boss escape, penalties and comebacks. See NOTIFICATIONS.md |
+| Notifications | Phone notifications for the daily reminder, streak at risk, emergency quests, boss escape, penalties and comebacks. See SETUP.md |
 | Performance | The glass panels use a translucent fill with no live blur, tabs are built only when first opened, saves are batched, exercise thumbnails are still images and only the detail and workout screens animate the figure. The moving background is off by default (Profile -> Comfort). If a very old phone still feels slow, also turn off "Reward animations" |
 | Glass look | Frosted-glass panels, buttons, chips, tags and nav bar over a warm brown, amber and peach backdrop of soft, slowly drifting light, with cream and peach tiles, pill tabs, orange switches and a floating glass nav pill. Each panel blurs what is behind it and has a light-catching edge. Turning off animations (or the phone's reduce-motion) also turns off the live blur, which helps older phones |
 | App icon | A frosted-glass hexagon with a glowing double chevron on warm amber, in every Android (including adaptive) and iOS size. Install with `dart run tool/apply_app_icon.dart` |

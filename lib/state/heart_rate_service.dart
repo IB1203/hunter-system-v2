@@ -1,7 +1,12 @@
 import 'dart:async';
+import 'dart:io' show Platform;
 
+import 'package:flutter/foundation.dart';
+import 'package:flutter_reactive_ble/flutter_reactive_ble.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:permission_handler/permission_handler.dart';
 
+import '../domain/heart.dart';
 import 'app_controller.dart';
 
 /// A Bluetooth heart-rate sensor found nearby.
@@ -13,15 +18,6 @@ class HeartDevice {
   final int rssi;
 }
 
-/// Live heart rate over Bluetooth Low Energy, using the open "Heart Rate"
-/// profile that chest straps, arm bands and many watches support.
-///
-/// This default build has no Bluetooth plugin, so it runs on any Flutter
-/// install with no Android or iOS setup. To turn it on run
-///
-///     dart run tool/enable_native_features.dart
-///
-/// which swaps in `optional_plugins/heart_rate_service.dart`.
 abstract class HeartRateService {
   /// True when Bluetooth support is compiled into this build.
   bool get isAvailable;
@@ -47,7 +43,84 @@ class NoopHeartRateService implements HeartRateService {
   Stream<int> connect(String deviceId) => const Stream.empty();
 }
 
-final heartRateServiceProvider = Provider<HeartRateService>((ref) => NoopHeartRateService());
+/// Uses flutter_reactive_ble (BSD licensed) and the standard Bluetooth Heart
+/// Rate service (0x180D) and measurement characteristic (0x2A37).
+class ReactiveHeartRateService implements HeartRateService {
+  final FlutterReactiveBle _ble = FlutterReactiveBle();
+
+  static final Uuid _service = Uuid.parse('0000180d-0000-1000-8000-00805f9b34fb');
+  static final Uuid _measurement = Uuid.parse('00002a37-0000-1000-8000-00805f9b34fb');
+
+  @override
+  bool get isAvailable => !kIsWeb && (Platform.isAndroid || Platform.isIOS);
+
+  @override
+  Future<bool> requestPermissions() async {
+    if (!isAvailable) return false;
+    try {
+      if (Platform.isIOS) return (await Permission.bluetooth.request()).isGranted;
+      final scan = await Permission.bluetoothScan.request();
+      final connect = await Permission.bluetoothConnect.request();
+      final location = await Permission.locationWhenInUse.request();
+      // Android 12+ needs scan and connect; older versions need location.
+      return (scan.isGranted && connect.isGranted) || location.isGranted;
+    } catch (e) {
+      debugPrint('Bluetooth permission failed: $e');
+      return false;
+    }
+  }
+
+  @override
+  Stream<HeartDevice> scan() => _ble
+      .scanForDevices(withServices: [_service], scanMode: ScanMode.lowLatency)
+      .map((d) => HeartDevice(
+            id: d.id,
+            name: d.name.isEmpty ? 'Heart-rate sensor' : d.name,
+            rssi: d.rssi,
+          ));
+
+  @override
+  Stream<int> connect(String deviceId) {
+    final out = StreamController<int>();
+    StreamSubscription<List<int>>? data;
+    StreamSubscription<ConnectionStateUpdate>? link;
+    link = _ble
+        .connectToDevice(id: deviceId, connectionTimeout: const Duration(seconds: 15))
+        .listen(
+      (update) {
+        if (update.connectionState == DeviceConnectionState.connected) {
+          data ??= _ble
+              .subscribeToCharacteristic(QualifiedCharacteristic(
+                serviceId: _service,
+                characteristicId: _measurement,
+                deviceId: deviceId,
+              ))
+              .listen(
+            (bytes) {
+              final bpm = HeartRate.parseMeasurement(bytes);
+              if (bpm != null && !out.isClosed) out.add(bpm);
+            },
+            onError: (Object e) {
+              if (!out.isClosed) out.addError(e);
+            },
+          );
+        } else if (update.connectionState == DeviceConnectionState.disconnected) {
+          if (!out.isClosed) out.close();
+        }
+      },
+      onError: (Object e) {
+        if (!out.isClosed) out.addError(e);
+      },
+    );
+    out.onCancel = () async {
+      await data?.cancel();
+      await link?.cancel();
+    };
+    return out.stream;
+  }
+}
+
+final heartRateServiceProvider = Provider<HeartRateService>((ref) => ReactiveHeartRateService());
 
 enum HeartLink { off, connecting, live }
 
@@ -68,8 +141,6 @@ class LiveHeartState {
       );
 }
 
-/// Holds the live connection to a heart-rate sensor and records readings
-/// (about one a second) while a workout is running.
 final liveHeartProvider = NotifierProvider<LiveHeart, LiveHeartState>(LiveHeart.new);
 
 class LiveHeart extends Notifier<LiveHeartState> {
@@ -94,8 +165,6 @@ class LiveHeart extends Notifier<LiveHeartState> {
     _sub?.cancel();
     _timeout?.cancel();
     state = LiveHeartState(link: HeartLink.connecting, name: name);
-    // Give up if nothing arrives: many watches only share heart rate when a
-    // broadcast mode is switched on.
     _timeout = Timer(const Duration(seconds: 25), () {
       if (state.link == HeartLink.connecting) {
         _sub?.cancel();
@@ -139,13 +208,11 @@ class LiveHeart extends Notifier<LiveHeartState> {
     _recording = true;
   }
 
-  /// Stops recording and returns the readings gathered.
   List<int> stopRecording() {
     _recording = false;
     return List<int>.of(_samples);
   }
 
-  /// Connects to the remembered sensor, if there is one and it is not live.
   void reconnectSaved() {
     final p = ref.read(appProvider).player;
     if (p == null || p.hrDeviceId.isEmpty) return;
